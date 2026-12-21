@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.23.0/umd/index.min.js"></script>
-    <title>惠心的全家收銀防呆練習 v3.1</title>
+    <title>惠心的全家收銀防呆練習 v3.2</title>
     <style>
         * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
 
@@ -602,6 +602,66 @@
             .pos-items { line-height: 1.25; }
             .feedback-box { min-height: 20px; }
         }
+        /* ===== v3.2 修 LINE 矮視窗重疊：SOS 回正常排版流、全部區塊可收縮 ===== */
+        @media (max-width: 767px) {
+            .app-card { justify-content: flex-start; }
+            .main-grid { flex: 1 1 auto; min-height: 0; overflow: hidden; }
+            .main-grid > div:first-child { flex: 0 1 auto; min-height: 0; }
+            .steps-section { flex: 1 1 auto; min-height: 0; overflow: hidden; }
+            .steps-grid { flex: 1 1 auto; min-height: 0; }
+            .step-btn { min-height: 0; overflow: hidden; }
+            .feedback-box { flex: none; overflow: hidden; line-height: 1.25; }
+            .footer-actions { flex: none; position: static; }
+            .sos-btn { position: static; flex: none; }
+        }
+        @media (max-width: 767px) and (max-height: 780px) {
+            .header { padding: 3px 7px; gap: 2px; }
+            .title { font-size: 13px; }
+            .status-row { font-size: 10.5px; line-height: 1.2; }
+            .queue-lane { min-height: 26px; padding: 1px 6px; }
+            .walker { font-size: 14px; }
+            .walker-tag { display: none; }
+            .pos-topbar { padding: 2px 7px; font-size: 9.5px; }
+            .pos-items { padding: 2px 7px; font-size: 10px; line-height: 1.3; }
+            .customer-hand { padding: 3px 6px; gap: 2px; }
+            .customer-hand-top { font-size: 10px; line-height: 1.2; }
+            .money-chip { font-size: 10.5px; padding: 0 5px; line-height: 1.35; }
+            .pos-amounts { padding: 3px; }
+            .amt-box { padding: 2px; }
+            .amt-label { font-size: 9px; line-height: 1.2; }
+            .amt-value { font-size: 15px; line-height: 1.15; }
+            .amt-box.change .amt-value { font-size: 16px; }
+            .visual-card { min-height: 32px; padding: 2px; font-size: 10px; line-height: 1.2; }
+            .visual-icon { display: none; }
+            .steps-section { padding: 4px; gap: 3px; }
+            .section-title { font-size: 10.5px; line-height: 1.25; }
+            .steps-grid { gap: 4px; }
+            .step-btn { padding: 3px 2px; font-size: 11.5px; line-height: 1.25; }
+            .feedback-box { min-height: 21px; font-size: 10.5px; padding: 2px 4px; }
+            .footer-actions { gap: 4px; }
+            .sos-btn { padding: 7px 4px; font-size: 13.5px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+            .btn-sub { padding: 6px 2px; font-size: 12px; line-height: 1.25; white-space: nowrap; }
+        }
+        @media (max-width: 767px) and (max-height: 640px) {
+            .app-card { gap: 3px; padding-top: 3px; padding-bottom: calc(3px + env(safe-area-inset-bottom)); }
+            .header { padding: 2px 6px; }
+            .title { font-size: 12px; }
+            .mode-btn { font-size: 9.5px; padding: 1px 5px; }
+            .queue-lane { min-height: 22px; }
+            .walker { font-size: 12px; }
+            .queue-status-text { font-size: 9.5px; }
+            .pos-items { font-size: 9.5px; line-height: 1.22; }
+            .customer-hand-top { font-size: 9.5px; }
+            .amt-value { font-size: 13.5px; }
+            .amt-box.change .amt-value { font-size: 14.5px; }
+            .visual-card { min-height: 26px; font-size: 9.5px; }
+            .section-title { font-size: 10px; }
+            .step-btn { font-size: 11px; padding: 2px; }
+            .step-num { font-size: 9px; }
+            .feedback-box { min-height: 19px; font-size: 10px; }
+            .sos-btn { padding: 5px 4px; font-size: 12.5px; }
+            .btn-sub { padding: 5px 2px; font-size: 11.5px; }
+        }
     </style>
 </head>
 <body>
@@ -633,7 +693,7 @@
 <div class="app-card">
     <div class="header">
         <div class="top-bar">
-            <div class="title">🏪 惠心的全家收銀防呆 v3.1</div>
+            <div class="title">🏪 惠心的全家收銀防呆 v3.2</div>
             <div class="mode-group">
                 <button class="mode-btn" id="btn-gentle" onclick="setMode('gentle')">溫和模式</button>
                 <button class="mode-btn active" id="btn-challenge" onclick="setMode('challenge')">挑戰模式</button>
