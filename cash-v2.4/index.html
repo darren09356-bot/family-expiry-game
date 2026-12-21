@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.23.0/umd/index.min.js"></script>
-    <title>惠心的全家收銀防呆練習 v3.8</title>
+    <title>惠心的全家收銀防呆練習 v3.9</title>
     <style>
         * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
 
@@ -825,7 +825,7 @@
 <div class="app-card">
     <div class="header">
         <div class="top-bar">
-            <div class="title">🏪 惠心的全家收銀防呆 v3.8</div>
+            <div class="title">🏪 惠心的全家收銀防呆 v3.9</div>
             <div class="mode-group">
                 <button class="mode-btn active" id="btn-gentle" onclick="setMode('gentle')">溫和模式</button>
                 <button class="mode-btn" id="btn-challenge" onclick="setMode('challenge')">挑戰模式</button>
@@ -1310,11 +1310,16 @@
         }
     }
 
-    // 挑戰模式：每次隨機等待 10 ~ 18 秒再出現下一位排隊客人（避免太近產生壓力）
+    // v3.9 挑戰模式：每位客人到來間隔隨機 8 ~ 15 秒（每次重新抽，最短不小於 8 秒）
+    const QUEUE_ARRIVAL_MIN_MS = 8000;
+    const QUEUE_ARRIVAL_MAX_MS = 15000;
+    function nextQueueArrivalDelayMs() {
+        return QUEUE_ARRIVAL_MIN_MS + Math.floor(Math.random() * (QUEUE_ARRIVAL_MAX_MS - QUEUE_ARRIVAL_MIN_MS + 1));
+    }
     function scheduleNextQueueArrival() {
         stopQueueTimer();
         if (mode !== 'challenge') return;
-        const delayMs = 10000 + Math.floor(Math.random() * 8000); // 10~18 秒
+        const delayMs = nextQueueArrivalDelayMs();
         queueTimer = setTimeout(() => {
             if (!document.getElementById('modal-overlay').classList.contains('show') && queueCount < MAX_QUEUE) {
                 queueCount++;
