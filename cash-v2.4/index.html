@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.23.0/umd/index.min.js"></script>
-    <title>惠心的全家收銀防呆練習 v3.7</title>
+    <title>惠心的全家收銀防呆練習 v3.8</title>
     <style>
         * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
 
@@ -162,6 +162,29 @@
             white-space: nowrap;
         }
         .queue-lane.busy .queue-status-text { color: #e65100; }
+        /* v3.8 挑戰模式排隊警示：3 人橘、4 人紅、5 人整面邊框紅閃（溫和模式不套用） */
+        .queue-lane.warn-orange {
+            background: #fff3e0;
+            border: 2px solid #ff9800;
+        }
+        .queue-lane.warn-orange .queue-status-text { color: #e65100; }
+        .queue-lane.warn-red {
+            background: #ffebee;
+            border: 2.5px solid #d32f2f;
+        }
+        .queue-lane.warn-red .queue-status-text { color: #b71c1c; }
+        .queue-lane.warn-alarm {
+            background: #ffcdd2;
+            border: 3px solid #b71c1c;
+        }
+        .queue-lane.warn-alarm .queue-status-text { color: #7f0000; }
+        .app-card.queue-alarm {
+            animation: queueAlarmFrame 0.8s ease-in-out infinite;
+        }
+        @keyframes queueAlarmFrame {
+            0%, 100% { box-shadow: inset 0 0 0 3px rgba(211,47,47,0.25), 0 12px 32px rgba(0,0,0,0.22); }
+            50% { box-shadow: inset 0 0 0 9px rgba(211,47,47,0.95), inset 0 0 28px rgba(211,47,47,0.35), 0 12px 32px rgba(0,0,0,0.22); }
+        }
 
         .pos-panel {
             background: #ffffff;
@@ -802,7 +825,7 @@
 <div class="app-card">
     <div class="header">
         <div class="top-bar">
-            <div class="title">🏪 惠心的全家收銀防呆 v3.7</div>
+            <div class="title">🏪 惠心的全家收銀防呆 v3.8</div>
             <div class="mode-group">
                 <button class="mode-btn active" id="btn-gentle" onclick="setMode('gentle')">溫和模式</button>
                 <button class="mode-btn" id="btn-challenge" onclick="setMode('challenge')">挑戰模式</button>
@@ -1100,6 +1123,16 @@
         toneAt(659, 0.22, { type: 'sine', volume: 0.09, delay: 0.14 });
     }
 
+    // v3.8 挑戰模式排到 5 人：明顯但不刺耳的雙音警報（三角波、音量節制）
+    // 只在音訊已由使用者操作解鎖時播放，避免計時器自行建立 AudioContext。
+    function playQueueAlarm() {
+        if (!audioCtx || audioCtx.state !== 'running') return;
+        [0, 0.28, 0.56].forEach((delay, i) => {
+            toneAt(i % 2 === 0 ? 880 : 659, 0.2, { type: 'triangle', volume: 0.16, delay });
+            toneAt(i % 2 === 0 ? 1320 : 988, 0.12, { type: 'sine', volume: 0.05, delay });
+        });
+    }
+
     // MP3 播不出來時的合成備援：卡榫彈開＋抽屜滑出＋鈴聲＋悶響
     function playFallbackDrawerSound() {
         noiseAt(0.04, { type: 'highpass', freq: 2500, volume: 0.25 });                    // 卡榫彈開
@@ -1233,7 +1266,7 @@
     const itemByCode = {};
     itemPool.forEach(item => { itemByCode[item.code] = item; });
 
-    const MAX_QUEUE = 4;
+    const MAX_QUEUE = 5;
     let mode = 'gentle';
     let score = 0;
     let round = 1;
@@ -1244,6 +1277,7 @@
     let inputBuffer = '';
     let queueCount = 1;
     let queueTimer = null;
+    let queueAlarmTimer = null;
     let rewardGivenThisRound = false;
     let basketItems = [];
     let countedItems = new Set();
@@ -1270,6 +1304,7 @@
             renderQueue();
             setFeedback('已切回溫和模式，慢慢來、不急喔！', '');
         } else {
+            renderQueue();
             startQueueTimer();
             setFeedback('挑戰模式慢慢來，排隊人多時可以呼叫姊姊，不用緊張。', 'help');
         }
@@ -1283,8 +1318,8 @@
         queueTimer = setTimeout(() => {
             if (!document.getElementById('modal-overlay').classList.contains('show') && queueCount < MAX_QUEUE) {
                 queueCount++;
-                playQueueChime();
                 renderQueue();
+                if (queueCount < MAX_QUEUE) playQueueChime();
             }
             scheduleNextQueueArrival();
         }, delayMs);
@@ -1301,14 +1336,44 @@
         }
     }
 
+    function stopQueueAlarm() {
+        if (queueAlarmTimer) {
+            clearInterval(queueAlarmTimer);
+            queueAlarmTimer = null;
+        }
+        const appCard = document.querySelector('.app-card');
+        if (appCard) appCard.classList.remove('queue-alarm');
+    }
+
+    function updateQueueAlarm() {
+        const shouldAlarm = mode === 'challenge' && queueCount >= MAX_QUEUE;
+        const appCard = document.querySelector('.app-card');
+        if (appCard) appCard.classList.toggle('queue-alarm', shouldAlarm);
+        if (shouldAlarm) {
+            if (!queueAlarmTimer) {
+                playQueueAlarm();
+                // 每 2.4 秒響一輪，不連續疊加；降回 5 人以下由 renderQueue 停止
+                queueAlarmTimer = setInterval(playQueueAlarm, 2400);
+            }
+        } else if (queueAlarmTimer) {
+            clearInterval(queueAlarmTimer);
+            queueAlarmTimer = null;
+        }
+    }
+
     function renderQueue() {
         const lane = document.getElementById('queue-lane');
         const walkers = document.getElementById('queue-walkers');
         const statusText = document.getElementById('queue-status-text');
         const sosBtn = document.getElementById('sos-btn');
 
-        const isBusy = queueCount >= 3;
+        // 警示只限挑戰模式；溫和模式即使人數被設高也不變色、不出聲
+        const isChallenge = mode === 'challenge';
+        const isBusy = isChallenge && queueCount >= 3;
         lane.classList.toggle('busy', isBusy);
+        lane.classList.toggle('warn-orange', isChallenge && queueCount === 3);
+        lane.classList.toggle('warn-red', isChallenge && queueCount === 4);
+        lane.classList.toggle('warn-alarm', isChallenge && queueCount >= MAX_QUEUE);
         sosBtn.classList.toggle('pulse-sos', isBusy);
 
         let html = '';
@@ -1317,7 +1382,12 @@
             html += `<div class="walker ${isBusy ? 'alert' : ''}"><span>🚶</span><span class="walker-tag">${label}</span></div>`;
         }
         walkers.innerHTML = html;
-        statusText.innerText = isBusy ? `排隊 ${queueCount} 人，可以呼叫姊姊` : `排隊 ${queueCount} 人`;
+        if (isChallenge && queueCount >= MAX_QUEUE) {
+            statusText.innerText = `排隊 ${queueCount} 人，快呼叫姊姊！`;
+        } else {
+            statusText.innerText = isBusy ? `排隊 ${queueCount} 人，可以呼叫姊姊` : `排隊 ${queueCount} 人`;
+        }
+        updateQueueAlarm();
     }
 
     // 把一個零錢金額拆成合理硬幣組合（50/10/5/1），例如 18 -> 10 + 5 + 1x3
@@ -2088,6 +2158,7 @@
             setFeedback(`很好！找零 $${expectedPaid - totalDue} 點清了，交給客人囉。`, 'ok');
         } else if (stepNum === 6) {
             stopQueueTimer();
+            stopQueueAlarm();
             playTransactionCompleteSound();
             score += 10;
             document.getElementById('score-val').innerText = score;
