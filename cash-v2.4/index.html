@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.23.0/umd/index.min.js"></script>
-    <title>惠心的全家收銀防呆練習 v3.6</title>
+    <title>惠心的全家收銀防呆練習 v3.7</title>
     <style>
         * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
 
@@ -567,6 +567,16 @@
         .count-help-panel { background:#fff; border:3px solid #00a0e9; border-radius:18px; width:94%; max-width:520px; max-height:92dvh; overflow-y:auto; padding:12px; box-shadow:0 12px 30px rgba(0,0,0,0.25); display:flex; flex-direction:column; gap:8px; }
         .count-help-head { display:flex; justify-content:space-between; align-items:center; font-weight:900; color:#00695c; font-size:17px; }
         .count-help-tip { font-size:14px; font-weight:800; color:#37474f; text-align:center; line-height:1.5; background:#e1f5fe; border-radius:12px; padding:8px; }
+        /* v3.7 教我數上方固定顯示客人遞出的錢，逐張逐顆打勾 */
+        .customer-money-box { position:sticky; top:-12px; z-index:2; background:#fff8e1; border:2px solid #ffca28; border-radius:12px; padding:8px; display:flex; flex-direction:column; gap:6px; }
+        .customer-money-title { font-size:14px; font-weight:900; color:#5d4037; text-align:center; line-height:1.4; }
+        .customer-money-pieces { display:flex; flex-wrap:wrap; gap:6px; justify-content:center; }
+        .customer-money-piece { position:relative; border-radius:10px; padding:6px 10px; font-size:16px; font-weight:900; border:2px solid; transition:opacity .2s; }
+        .customer-money-piece.bill { background:#e3f2fd; color:#0d47a1; border-color:#64b5f6; }
+        .customer-money-piece.coin { background:#fff3e0; color:#6d4c41; border-color:#ffb300; }
+        .customer-money-piece.checked { opacity:0.38; }
+        .customer-money-piece.checked::after { content:'✓'; position:absolute; right:-6px; top:-10px; width:20px; height:20px; border-radius:50%; background:#009845; color:#fff; font-size:14px; line-height:20px; text-align:center; }
+        .customer-money-remaining { font-size:13px; font-weight:900; color:#00695c; text-align:center; line-height:1.4; }
         .denom-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:7px; }
         .denom-btn { border:2px solid #90caf9; background:#f1f8ff; border-radius:14px; padding:12px 2px; font-size:17px; font-weight:900; color:#37474f; cursor:pointer; -webkit-tap-highlight-color:transparent; }
         .denom-btn:active { background:#c8e6c9; transform:scale(0.96); }
@@ -763,6 +773,11 @@
 <div class="overlay count-help-overlay" id="count-help-overlay">
     <div class="count-help-panel">
         <div class="count-help-head"><span>🤲 教我數：陪你慢慢數</span><button class="scan-close" onclick="closeCountingHelp()">✕ 關閉</button></div>
+        <div class="customer-money-box" id="customer-money-box">
+            <div class="customer-money-title">客人遞出的錢在這裡，照著點，不用記喔</div>
+            <div class="customer-money-pieces" id="customer-money-pieces"></div>
+            <div class="customer-money-remaining" id="customer-money-remaining"></div>
+        </div>
         <div class="count-help-tip">先數紙鈔，再數硬幣。<br>拿到哪一張、哪一顆，就點一下那個圖。</div>
         <div class="denom-grid">
             <button class="denom-btn" onclick="tapDenom(1000)"><span class="denom-icon">💵</span>$1000</button>
@@ -787,7 +802,7 @@
 <div class="app-card">
     <div class="header">
         <div class="top-bar">
-            <div class="title">🏪 惠心的全家收銀防呆 v3.6</div>
+            <div class="title">🏪 惠心的全家收銀防呆 v3.7</div>
             <div class="mode-group">
                 <button class="mode-btn active" id="btn-gentle" onclick="setMode('gentle')">溫和模式</button>
                 <button class="mode-btn" id="btn-challenge" onclick="setMode('challenge')">挑戰模式</button>
@@ -1234,6 +1249,7 @@
     let countedItems = new Set();
     let wrongAttempts = 0;
     let countHistory = [];
+    let customerMoneyPieces = []; // v3.7 客人遞出的每一張紙鈔、每一顆硬幣（與主畫面一致）
     let scanStream = null;
     let scanDetectorTimer = null;
     let lastScanCode = '';
@@ -1465,6 +1481,8 @@
     function refreshCustomerMoney() {
         const money = generateCustomerMoney(totalDue);
         expectedPaid = money.totalPaid;
+        customerMoneyPieces = money.chips.flatMap(c =>
+            Array.from({ length: c.count }, () => ({ type: c.type, denom: c.denom })));
         document.getElementById('money-chips').innerHTML = money.chips
             .map(c => {
                 const icon = c.type === 'bill' ? '💵' : '🪙';
@@ -1844,12 +1862,37 @@
     }
 
     // ===== v3.5 陪數輔助：不幫她填入，只陪她一張一張、一顆一顆點 =====
+    // 依已點的面額，算出客人錢裡哪幾張/哪幾顆已打勾（退回/重新數自動取消）
+    function countedPieceIndexes() {
+        const used = new Set();
+        for (const denom of countHistory) {
+            const idx = customerMoneyPieces.findIndex((piece, i) => piece.denom === denom && !used.has(i));
+            if (idx >= 0) used.add(idx);
+        }
+        return used;
+    }
+
     function renderCountingHelp() {
         const total = countHistory.reduce((sum, d) => sum + d, 0);
         document.getElementById('count-total').innerText = `現在數到：$${total}`;
         document.getElementById('count-history').innerText = countHistory.length
             ? countHistory.map(d => `$${d}`).join(' ＋ ')
             : '還沒開始點，慢慢來。';
+        const checked = countedPieceIndexes();
+        const piecesEl = document.getElementById('customer-money-pieces');
+        if (piecesEl) {
+            piecesEl.innerHTML = customerMoneyPieces.map((piece, i) => {
+                const icon = piece.type === 'bill' ? '💵' : '🪙';
+                return `<span class="customer-money-piece ${piece.type}${checked.has(i) ? ' checked' : ''}">${icon} $${piece.denom}</span>`;
+            }).join('') || '<span class="customer-money-piece coin">（客人還沒給錢）</span>';
+        }
+        const remainingEl = document.getElementById('customer-money-remaining');
+        if (remainingEl) {
+            const remaining = customerMoneyPieces.length - checked.size;
+            remainingEl.innerText = customerMoneyPieces.length === 0 ? ''
+                : remaining > 0 ? `還剩 ${remaining} 個沒數，慢慢來`
+                : '🎉 全部數完了！記住總額，按下面「數好了，自己輸入」';
+        }
         return total;
     }
 
@@ -1867,11 +1910,21 @@
     }
 
     function tapDenom(denom) {
+        const checkedBefore = countedPieceIndexes();
+        const hasRemaining = customerMoneyPieces.some((piece, i) => piece.denom === denom && !checkedBefore.has(i));
+        if (customerMoneyPieces.length > 0 && !hasRemaining) {
+            playErrorSound();
+            document.getElementById('count-help-msg').innerText = `客人沒有給 $${denom} 喔，看上面還沒打勾的，慢慢點。`;
+            return;
+        }
         countHistory.push(denom);
         if (denom >= 100) playBillCounterSound(); else playCoinSound(0);
         if (navigator.vibrate) { try { navigator.vibrate(30); } catch (_) {} }
         const total = renderCountingHelp();
-        document.getElementById('count-help-msg').innerText = `很好，現在數到 $${total}，繼續慢慢點。`;
+        const allCounted = customerMoneyPieces.length > 0 && countedPieceIndexes().size === customerMoneyPieces.length;
+        document.getElementById('count-help-msg').innerText = allCounted
+            ? `🎉 全部數完了，一共 $${total}！按下面「數好了，自己輸入」，慢慢打這個數字。`
+            : `很好，現在數到 $${total}，繼續慢慢點上面還沒打勾的。`;
     }
 
     function undoDenom() {
