@@ -2,21 +2,22 @@
 <html lang="zh-TW">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>惠心的耶誕全家效期排面練習</title>
     <style>
         * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
         
         html, body {
-            height: 100%;
+            min-height: 100%;
             margin: 0;
             padding: 0;
-            overflow: hidden;
+            overflow-x: hidden;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
             background: linear-gradient(135deg, #1b4332 0%, #2d6a4f 50%, #40916c 100%);
             display: flex;
             justify-content: center;
-            align-items: center;
-            position: relative;
+            align-items: flex-start;
         }
 
         /* 輕柔雪花（最上層，手機看得到且不擋點擊） */
@@ -72,6 +73,7 @@
             align-items: center;
             z-index: 1100;
             backdrop-filter: blur(2px);
+            -webkit-backdrop-filter: blur(2px);
         }
         .celebration-overlay.show {
             display: flex;
@@ -85,7 +87,7 @@
             background: linear-gradient(180deg, #fffdf7 0%, #fff3e0 100%);
             border: 3px solid #ffb300;
             border-radius: 22px;
-            padding: 22px 24px;
+            padding: 20px 22px;
             width: 84%;
             max-width: 320px;
             text-align: center;
@@ -97,8 +99,8 @@
             100% { transform: scale(1); opacity: 1; }
         }
         .celeb-emoji {
-            font-size: 46px;
-            margin-bottom: 6px;
+            font-size: 44px;
+            margin-bottom: 4px;
             display: inline-block;
             animation: wiggle 0.8s ease-in-out infinite alternate;
         }
@@ -108,7 +110,7 @@
         }
         .celeb-title {
             color: #c62828;
-            font-size: 22px;
+            font-size: 21px;
             font-weight: 900;
             margin: 4px 0;
         }
@@ -116,17 +118,17 @@
             color: #1b5e20;
             font-size: 14px;
             font-weight: 700;
-            margin: 0 0 14px 0;
+            margin: 0 0 12px 0;
         }
         .celeb-score {
             display: inline-block;
             background: #c62828;
             color: #fff;
-            font-size: 16px;
+            font-size: 15px;
             font-weight: 900;
             padding: 4px 14px;
             border-radius: 20px;
-            margin-bottom: 16px;
+            margin-bottom: 14px;
         }
         .celeb-btn {
             width: 100%;
@@ -142,25 +144,28 @@
         }
         .celeb-btn:active { transform: scale(0.96); }
 
+        /* 主容器：相容 iPhone Safari 與 Android Chrome */
         .app-card {
             width: 100%;
             max-width: 430px;
-            height: 100vh;
+            min-height: 100vh;
+            min-height: 100dvh;
             background: #fffdfb;
             display: flex;
             flex-direction: column;
             justify-content: space-between;
-            padding: 10px 12px;
+            padding: 8px 10px calc(12px + env(safe-area-inset-bottom));
             box-shadow: 0 10px 30px rgba(0,0,0,0.28);
             position: relative;
             z-index: 1;
             border-top: 5px solid #c62828;
+            gap: 4px;
         }
 
         .header { text-align: center; }
         .title {
             color: #c62828;
-            font-size: 17px;
+            font-size: 16px;
             font-weight: 800;
             margin: 0 0 3px 0;
         }
@@ -178,7 +183,7 @@
             border: 1px solid #c8e6c9;
         }
 
-        .score-val { color: #c62828; font-size: 14px; font-weight: 900; }
+        .score-val { color: #c62828; font-size: 13px; font-weight: 900; }
         .correct-val { color: #2e7d32; }
         .wrong-val { color: #d32f2f; }
 
@@ -186,7 +191,7 @@
             background: #fff8e1;
             border: 1.5px solid #ffb300;
             color: #b26a00;
-            padding: 3px 6px;
+            padding: 2px 6px;
             border-radius: 6px;
             font-size: 10px;
             font-weight: 800;
@@ -206,7 +211,7 @@
             font-size: 11px;
             font-weight: 800;
             color: #424242;
-            margin: 3px 0 2px 2px;
+            margin: 2px 0 2px 2px;
         }
 
         /* 待選區 3x2 網格 */
@@ -214,7 +219,7 @@
             display: grid;
             grid-template-columns: repeat(3, 1fr);
             gap: 5px;
-            min-height: 76px;
+            min-height: 70px;
         }
 
         .date-card {
@@ -223,7 +228,7 @@
             border: none;
             border-radius: 8px;
             font-weight: 800;
-            height: 36px;
+            height: 33px;
             display: flex;
             flex-direction: column;
             align-items: center;
@@ -232,6 +237,7 @@
             box-shadow: 0 2px 5px rgba(0,135,60,0.2);
             transition: all 0.15s ease;
             user-select: none;
+            -webkit-user-select: none;
             position: relative;
         }
 
@@ -241,15 +247,15 @@
         }
 
         .year-sub {
-            font-size: 9px;
+            font-size: 8.5px;
             font-weight: 700;
-            opacity: 0.88;
+            opacity: 0.9;
             line-height: 1;
             margin-bottom: 1px;
         }
 
         .date-main {
-            font-size: 15px;
+            font-size: 14px;
             line-height: 1.05;
         }
 
@@ -304,7 +310,7 @@
             background: rgba(255, 255, 255, 0.8);
             border: 1.5px dashed #cfd8dc;
             border-radius: 6px;
-            height: 31px;
+            height: 27px;
             display: flex;
             align-items: center;
             justify-content: center;
@@ -363,7 +369,7 @@
             font-size: 11px;
             font-weight: 800;
             text-align: center;
-            margin-bottom: 2px;
+            margin-bottom: 3px;
         }
         .text-success { color: #2e7d32; }
         .text-error { color: #c62828; }
@@ -374,11 +380,12 @@
             flex: 1;
             border: none;
             border-radius: 14px;
-            padding: 8px 0;
+            padding: 9px 0;
             font-size: 13px;
             font-weight: 800;
             cursor: pointer;
             box-shadow: 0 2px 6px rgba(0,0,0,0.12);
+            -webkit-tap-highlight-color: transparent;
         }
         
         .btn-check { background: #c62828; color: white; }
@@ -441,7 +448,7 @@
 
         <!-- 全家藍膠囊身體剪影 + 紅色耶誕帽 -->
         <div class="person-container">
-            <svg width="120" height="54" viewBox="0 0 140 60" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <svg width="110" height="46" viewBox="0 0 140 60" fill="none" xmlns="http://www.w3.org/2000/svg">
                 <rect x="41" y="42" width="58" height="15" rx="7.5" fill="#00a0e9"/>
                 <g class="hand-reach">
                     <path d="M 42 46 C 32 35, 34 20, 44 11 C 49 8, 54 15, 49 22 C 44 30, 47 38, 50 45 Z" fill="#00a0e9"/>
@@ -508,21 +515,17 @@
     function playJingleBellsWin() {
         if (audioCtx.state === 'suspended') audioCtx.resume();
         const melody = [
-            // E5 E5 E5
             { f: 659.25, t: 0.00, d: 0.16 },
             { f: 659.25, t: 0.18, d: 0.16 },
             { f: 659.25, t: 0.36, d: 0.32 },
-            // E5 E5 E5
             { f: 659.25, t: 0.72, d: 0.16 },
             { f: 659.25, t: 0.90, d: 0.16 },
             { f: 659.25, t: 1.08, d: 0.32 },
-            // E5 G5 C5 D5 E5
             { f: 659.25, t: 1.44, d: 0.16 },
             { f: 783.99, t: 1.62, d: 0.16 },
             { f: 523.25, t: 1.80, d: 0.24 },
             { f: 587.33, t: 2.06, d: 0.12 },
             { f: 659.25, t: 2.20, d: 0.55 },
-            // 閃亮高音鈴聲結尾
             { f: 1046.50, t: 2.55, d: 0.45 }
         ];
         melody.forEach(n => {
@@ -682,7 +685,7 @@
         div.className = 'shelf-card' + (cardObj.isNextYear ? ' next-year' : '');
         div.innerHTML = `
             <span style="font-size:10px; opacity:0.85;">${cardObj.year}</span>
-            <span style="font-size:15px;">${cardObj.display}</span>
+            <span style="font-size:14px;">${cardObj.display}</span>
             ${cardObj.isNextYear ? '<span style="font-size:9px; background:#ffb300; color:#3e2723; padding:1px 4px; border-radius:4px; font-weight:900;">明年</span>' : ''}
         `;
         div.onclick = () => deselectTag(cardObj, element, targetSlotIndex);
