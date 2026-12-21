@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.23.0/umd/index.min.js"></script>
-    <title>惠心的全家收銀防呆練習 v3.10</title>
+    <title>惠心的全家收銀防呆練習 v4.0</title>
     <style>
         * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
 
@@ -508,7 +508,7 @@
             0%, 100% { transform: scale(1); }
             50% { transform: scale(1.02); }
         }
-        /* v3.10 卡住時的輕提示脈動（溫和模式也輕，不警報） */
+        /* v4.0 卡住時的輕提示脈動（溫和模式也輕，不警報） */
         .sos-btn.hint-pulse {
             animation: sosHintGlow 1.8s ease-in-out infinite;
             box-shadow: 0 0 0 3px rgba(255, 167, 38, 0.45);
@@ -837,7 +837,7 @@
 <div class="app-card">
     <div class="header">
         <div class="top-bar">
-            <div class="title">🏪 惠心的全家收銀防呆 v3.10</div>
+            <div class="title">🏪 惠心的全家收銀防呆 v4.0</div>
             <div class="mode-group">
                 <button class="mode-btn active" id="btn-gentle" onclick="setMode('gentle')">溫和模式</button>
                 <button class="mode-btn" id="btn-challenge" onclick="setMode('challenge')">挑戰模式</button>
@@ -1294,8 +1294,8 @@
     let basketItems = [];
     let countedItems = new Set();
     let wrongAttempts = 0;
-    let stepWrongAttempts = 0; // v3.10 步驟連錯次數
-    let sosHintActive = false; // v3.10 卡住時輕提示呼叫姊姊
+    let stepWrongAttempts = 0; // v4.0 步驟連錯次數
+    let sosHintActive = false; // v4.0 卡住時輕提示呼叫姊姊
     let countHistory = [];
     let customerMoneyPieces = []; // v3.7 客人遞出的每一張紙鈔、每一顆硬幣（與主畫面一致）
     let scanStream = null;
@@ -1308,7 +1308,7 @@
     let zxingControls = null;
     let scanSession = 0;
 
-    // v3.10 呼叫姊姊合理化：卡住時溫柔提示，不強迫、不扣分
+    // v4.0 呼叫姊姊合理化：卡住時溫柔提示，不強迫、不扣分
     function showSisterHint() {
         sosHintActive = true;
         const sosBtn = document.getElementById('sos-btn');
