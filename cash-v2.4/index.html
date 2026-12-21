@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.23.0/umd/index.min.js"></script>
-    <title>惠心的全家收銀防呆練習 v3.3</title>
+    <title>惠心的全家收銀防呆練習 v3.4</title>
     <style>
         * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
 
@@ -357,8 +357,10 @@
         .steps-grid {
             display: grid;
             grid-template-columns: 1fr 1fr;
+            grid-auto-rows: 1fr;
             gap: 6px;
         }
+        .step-btn-wide { grid-column: span 2; flex-direction: row !important; gap: 8px !important; }
         .step-btn {
             border: 2px solid #b0bec5;
             background: #f8fafc;
@@ -670,7 +672,7 @@
     <div class="modal">
         <div class="modal-emoji" id="modal-emoji">🎉⭐</div>
         <div class="modal-title" id="modal-title">太棒了！</div>
-        <div class="modal-text" id="modal-text">4 個步驟全部做對！</div>
+        <div class="modal-text" id="modal-text">5 個步驟全部做對！</div>
         <button class="modal-btn" onclick="nextRound()">繼續下一題</button>
     </div>
 </div>
@@ -693,7 +695,7 @@
 <div class="app-card">
     <div class="header">
         <div class="top-bar">
-            <div class="title">🏪 惠心的全家收銀防呆 v3.3</div>
+            <div class="title">🏪 惠心的全家收銀防呆 v3.4</div>
             <div class="mode-group">
                 <button class="mode-btn" id="btn-gentle" onclick="setMode('gentle')">溫和模式</button>
                 <button class="mode-btn active" id="btn-challenge" onclick="setMode('challenge')">挑戰模式</button>
@@ -782,14 +784,18 @@
                 </button>
                 <button class="step-btn" id="btn-step-2" onclick="pressStep(2)">
                     <span class="step-num">步驟 2</span>
-                    <span>👀 看面板金額</span>
+                    <span>🗄️ 開抽屜分類放錢</span>
                 </button>
                 <button class="step-btn" id="btn-step-3" onclick="pressStep(3)">
                     <span class="step-num">步驟 3</span>
-                    <span>🗄️ 開櫃核對找零</span>
+                    <span>👀 看螢幕應找金額</span>
                 </button>
                 <button class="step-btn" id="btn-step-4" onclick="pressStep(4)">
                     <span class="step-num">步驟 4</span>
+                    <span>🪙 拿找零核對</span>
+                </button>
+                <button class="step-btn step-btn-wide" id="btn-step-5" onclick="pressStep(5)">
+                    <span class="step-num">步驟 5</span>
                     <span>🤝 交給客人</span>
                 </button>
             </div>
@@ -1275,9 +1281,9 @@
         document.getElementById('card-cash').className = 'visual-card';
         document.getElementById('cash-text').innerText = '抽屜未開（NS）';
 
-        for (let s = 1; s <= 4; s++) {
+        for (let s = 1; s <= 5; s++) {
             const btn = document.getElementById(`btn-step-${s}`);
-            btn.className = 'step-btn' + (s === 1 ? ' next-hint' : '');
+            btn.className = 'step-btn' + (s === 5 ? ' step-btn-wide' : '') + (s === 1 ? ' next-hint' : '');
         }
 
         document.getElementById('step-guide').innerText = '👇 先按「步驟 1 過點鈔機」，再輸入實收金額';
@@ -1329,8 +1335,8 @@
         document.getElementById('machine-text').innerText = '鈔票還沒過點鈔機';
         document.getElementById('card-cash').className = 'visual-card';
         document.getElementById('cash-text').innerText = '抽屜未開（NS）';
-        for (let s = 1; s <= 4; s++) {
-            document.getElementById(`btn-step-${s}`).className = 'step-btn' + (s === 1 ? ' next-hint' : '');
+        for (let s = 1; s <= 5; s++) {
+            document.getElementById(`btn-step-${s}`).className = 'step-btn' + (s === 5 ? ' step-btn-wide' : '') + (s === 1 ? ' next-hint' : '');
         }
         document.getElementById('step-guide').innerText = '👇 先按「步驟 1 過點鈔機」，再輸入實收金額';
         setFeedback(message, 'ok');
@@ -1732,16 +1738,16 @@
         }
 
         paidConfirmed = true;
-        playCashDrawerSound();
+        playConfirmBeep();
         closeKeypad();
         const change = entered - totalDue;
         document.getElementById('amt-paid').innerText = `$${entered}`;
         document.getElementById('amt-change').innerText = `$${change}`;
-        document.getElementById('card-cash').className = 'visual-card drawer-open';
-        document.getElementById('cash-text').innerText = `🗄️ 抽屜已開！應找 $${change}`;
+        document.getElementById('card-cash').className = 'visual-card';
+        document.getElementById('cash-text').innerText = '抽屜還沒開，準備分類放錢';
         document.getElementById('btn-step-2').classList.add('next-hint');
-        document.getElementById('step-guide').innerText = '👇 抽屜已開！接著按「步驟 2 看面板金額」';
-        setFeedback(`實收 $${entered} 確認無誤，面板應找 $${change}！`, 'ok');
+        document.getElementById('step-guide').innerText = '👇 接著按「步驟 2 開抽屜分類放錢」';
+        setFeedback(`實收 $${entered} 確認無誤！把紙鈔硬幣分類放進抽屜格子。`, 'ok');
     }
 
     function pressStep(stepNum) {
@@ -1752,7 +1758,7 @@
             playErrorSound();
             btn.classList.add('shake');
             setTimeout(() => btn.classList.remove('shake'), 350);
-            const names = ['', '步驟 1：過點鈔機', '步驟 2：看面板金額', '步驟 3：開櫃核對找零', '步驟 4：交給客人'];
+            const names = ['', '步驟 1：過點鈔機', '步驟 2：開抽屜分類放錢', '步驟 3：看螢幕應找金額', '步驟 4：拿找零核對', '步驟 5：交給客人'];
             setFeedback(`等等～要先按「${names[currentStep + 1]}」喔！`, 'warn');
             return;
         }
@@ -1765,7 +1771,7 @@
         }
 
         currentStep = stepNum;
-        btn.className = 'step-btn completed';
+        btn.className = 'step-btn completed' + (stepNum === 5 ? ' step-btn-wide' : '');
 
         if (stepNum === 1) {
             playBillCounterSound();
@@ -1774,23 +1780,31 @@
             openKeypad();
             setFeedback('已過點鈔機！請在鍵盤輸入客人給的實收金額。', 'ok');
         } else if (stepNum === 2) {
-            playConfirmBeep();
-            document.getElementById('btn-step-3').classList.add('next-hint');
-            setFeedback(`已看面板應找 $${expectedPaid - totalDue}，請按「開櫃核對找零」。`, 'ok');
-        } else if (stepNum === 3) {
             playCashDrawerSound();
-            playCoinSound(0.35);
-            document.getElementById('card-cash').className = 'visual-card done';
-            document.getElementById('cash-text').innerText = `✅ 開櫃核對 $${expectedPaid - totalDue} 無誤`;
+            document.getElementById('card-cash').className = 'visual-card drawer-open';
+            document.getElementById('cash-text').innerText = `🗄️ 抽屜已開！$${expectedPaid} 分類放好`;
+            document.getElementById('btn-step-3').classList.add('next-hint');
+            document.getElementById('step-guide').innerText = '👇 接著按「步驟 3 看螢幕應找金額」';
+            setFeedback('客人給的錢分類放進抽屜格子了！再看螢幕應找多少。', 'ok');
+        } else if (stepNum === 3) {
+            playConfirmBeep();
             document.getElementById('btn-step-4').classList.add('next-hint');
-            setFeedback('核對無誤！最後交給客人囉。', 'ok');
+            document.getElementById('step-guide').innerText = '👇 接著按「步驟 4 拿找零核對」';
+            setFeedback(`螢幕顯示應找 $${expectedPaid - totalDue}，從抽屜拿出來點清核對。`, 'ok');
         } else if (stepNum === 4) {
+            playCoinSound(0);
+            document.getElementById('card-cash').className = 'visual-card done';
+            document.getElementById('cash-text').innerText = `✅ 找零 $${expectedPaid - totalDue} 核對無誤`;
+            document.getElementById('btn-step-5').classList.add('next-hint');
+            document.getElementById('step-guide').innerText = '👇 最後按「步驟 5 交給客人」';
+            setFeedback(`找零 $${expectedPaid - totalDue} 算對了！交給客人囉。`, 'ok');
+        } else if (stepNum === 5) {
             stopQueueTimer();
             playTransactionCompleteSound();
             score += 10;
             document.getElementById('score-val').innerText = score;
             const change = expectedPaid - totalDue;
-            showModal('🎉⭐', '太棒了！零失誤！', `實收 $${expectedPaid}、找零 $${change}\n4 個步驟全部做對！+10 分`);
+            showModal('🎉⭐', '太棒了！零失誤！', `實收 $${expectedPaid}、找零 $${change}\n5 個步驟全部做對！+10 分`);
         }
     }
 
