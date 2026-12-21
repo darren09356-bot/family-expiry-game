@@ -1,0 +1,757 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>惠心的耶誕全家效期排面練習</title>
+    <style>
+        * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+        
+        html, body {
+            height: 100%;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background: linear-gradient(135deg, #1b4332 0%, #2d6a4f 50%, #40916c 100%);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+        }
+
+        /* 輕柔雪花（最上層，手機看得到且不擋點擊） */
+        .snow-layer {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none;
+            z-index: 999;
+            overflow: hidden;
+        }
+        .snowflake {
+            position: absolute;
+            top: -20px;
+            color: rgba(100, 181, 246, 0.55);
+            text-shadow: 0 0 2px rgba(255, 255, 255, 0.8);
+            font-size: 14px;
+            animation: fall linear infinite;
+        }
+        @keyframes fall {
+            0% { transform: translateY(-20px) rotate(0deg); opacity: 0.9; }
+            100% { transform: translateY(105vh) rotate(360deg); opacity: 0.2; }
+        }
+
+        /* 彩帶紙花噴發層（答對慶祝用） */
+        .confetti-layer {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none;
+            z-index: 1200;
+            overflow: hidden;
+        }
+        .confetti-piece {
+            position: absolute;
+            width: 9px;
+            height: 14px;
+            top: -20px;
+            border-radius: 2px;
+            animation: confettiFall linear forwards;
+        }
+        @keyframes confettiFall {
+            0% { transform: translateY(0) rotate(0deg) scale(1); opacity: 1; }
+            85% { opacity: 1; }
+            100% { transform: translateY(105vh) rotate(720deg) scale(0.8); opacity: 0; }
+        }
+
+        /* 答對慶祝彈窗 */
+        .celebration-overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(27, 67, 50, 0.45);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1100;
+            backdrop-filter: blur(2px);
+        }
+        .celebration-overlay.show {
+            display: flex;
+            animation: fadeIn 0.25s ease;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+        .celebration-card {
+            background: linear-gradient(180deg, #fffdf7 0%, #fff3e0 100%);
+            border: 3px solid #ffb300;
+            border-radius: 22px;
+            padding: 22px 24px;
+            width: 84%;
+            max-width: 320px;
+            text-align: center;
+            box-shadow: 0 14px 36px rgba(0,0,0,0.3);
+            animation: popBounce 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+        @keyframes popBounce {
+            0% { transform: scale(0.5); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .celeb-emoji {
+            font-size: 46px;
+            margin-bottom: 6px;
+            display: inline-block;
+            animation: wiggle 0.8s ease-in-out infinite alternate;
+        }
+        @keyframes wiggle {
+            from { transform: rotate(-10deg) scale(1); }
+            to { transform: rotate(10deg) scale(1.1); }
+        }
+        .celeb-title {
+            color: #c62828;
+            font-size: 22px;
+            font-weight: 900;
+            margin: 4px 0;
+        }
+        .celeb-sub {
+            color: #1b5e20;
+            font-size: 14px;
+            font-weight: 700;
+            margin: 0 0 14px 0;
+        }
+        .celeb-score {
+            display: inline-block;
+            background: #c62828;
+            color: #fff;
+            font-size: 16px;
+            font-weight: 900;
+            padding: 4px 14px;
+            border-radius: 20px;
+            margin-bottom: 16px;
+        }
+        .celeb-btn {
+            width: 100%;
+            background: linear-gradient(180deg, #009845 0%, #007b36 100%);
+            color: white;
+            border: none;
+            border-radius: 14px;
+            padding: 11px 0;
+            font-size: 15px;
+            font-weight: 800;
+            cursor: pointer;
+            box-shadow: 0 4px 10px rgba(0,135,60,0.3);
+        }
+        .celeb-btn:active { transform: scale(0.96); }
+
+        .app-card {
+            width: 100%;
+            max-width: 430px;
+            height: 100vh;
+            background: #fffdfb;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 10px 12px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.28);
+            position: relative;
+            z-index: 1;
+            border-top: 5px solid #c62828;
+        }
+
+        .header { text-align: center; }
+        .title {
+            color: #c62828;
+            font-size: 17px;
+            font-weight: 800;
+            margin: 0 0 3px 0;
+        }
+        
+        .info-bar {
+            background: #f1f8e9;
+            border-radius: 8px;
+            padding: 4px 8px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 11px;
+            font-weight: 700;
+            color: #1b5e20;
+            border: 1px solid #c8e6c9;
+        }
+
+        .score-val { color: #c62828; font-size: 14px; font-weight: 900; }
+        .correct-val { color: #2e7d32; }
+        .wrong-val { color: #d32f2f; }
+
+        .year-warning {
+            background: #fff8e1;
+            border: 1.5px solid #ffb300;
+            color: #b26a00;
+            padding: 3px 6px;
+            border-radius: 6px;
+            font-size: 10px;
+            font-weight: 800;
+            text-align: center;
+            margin-top: 3px;
+            display: none;
+            animation: pulse 1.5s infinite;
+        }
+
+        @keyframes pulse {
+            0% { opacity: 0.85; }
+            50% { opacity: 1; transform: scale(1.01); }
+            100% { opacity: 0.85; }
+        }
+
+        .section-label {
+            font-size: 11px;
+            font-weight: 800;
+            color: #424242;
+            margin: 3px 0 2px 2px;
+        }
+
+        /* 待選區 3x2 網格 */
+        .source-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 5px;
+            min-height: 76px;
+        }
+
+        .date-card {
+            background: linear-gradient(180deg, #009845 0%, #007b36 100%);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-weight: 800;
+            height: 36px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            box-shadow: 0 2px 5px rgba(0,135,60,0.2);
+            transition: all 0.15s ease;
+            user-select: none;
+            position: relative;
+        }
+
+        .date-card.next-year {
+            border: 2px solid #ffca28;
+            background: linear-gradient(180deg, #2e7d32 0%, #1b5e20 100%);
+        }
+
+        .year-sub {
+            font-size: 9px;
+            font-weight: 700;
+            opacity: 0.88;
+            line-height: 1;
+            margin-bottom: 1px;
+        }
+
+        .date-main {
+            font-size: 15px;
+            line-height: 1.05;
+        }
+
+        .next-badge {
+            position: absolute;
+            top: -4px;
+            right: -3px;
+            background: #ffb300;
+            color: #3e2723;
+            font-size: 8px;
+            font-weight: 900;
+            padding: 1px 3px;
+            border-radius: 4px;
+            line-height: 1;
+        }
+
+        .date-card:active { transform: scale(0.95); }
+
+        /* 直式貨架陳列區 */
+        .shelf-container {
+            background: #f4f6f8;
+            border: 2px solid #b0bec5;
+            border-radius: 10px;
+            padding: 4px;
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+            position: relative;
+        }
+
+        .shelf-header-tag {
+            background: #546e7a;
+            color: white;
+            font-size: 10px;
+            font-weight: 800;
+            padding: 2px 6px;
+            border-radius: 4px;
+            align-self: flex-start;
+        }
+
+        .shelf-footer-tag {
+            background: #c62828;
+            color: white;
+            font-size: 10px;
+            font-weight: 800;
+            padding: 2px 6px;
+            border-radius: 4px;
+            align-self: flex-start;
+        }
+
+        .shelf-slot {
+            background: rgba(255, 255, 255, 0.8);
+            border: 1.5px dashed #cfd8dc;
+            border-radius: 6px;
+            height: 31px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+        }
+
+        .shelf-card {
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(180deg, #00a0e9 0%, #0082c3 100%);
+            color: white;
+            border-radius: 6px;
+            font-weight: 800;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+            box-shadow: 0 2px 4px rgba(0,160,233,0.3);
+            cursor: pointer;
+            position: relative;
+        }
+
+        .shelf-card.next-year {
+            border: 2px solid #ffca28;
+        }
+
+        /* 站在貨架前的人形視覺區（耶誕帽版） */
+        .person-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            margin-top: 2px;
+        }
+
+        .hand-reach {
+            animation: reachAnimation 2.2s ease-in-out infinite;
+            transform-origin: center bottom;
+        }
+
+        @keyframes reachAnimation {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-4px); }
+        }
+
+        .person-label {
+            font-size: 10px;
+            font-weight: 800;
+            color: #c62828;
+            margin-top: -1px;
+        }
+
+        /* 底部控制區 */
+        .feedback-area {
+            min-height: 18px;
+            font-size: 11px;
+            font-weight: 800;
+            text-align: center;
+            margin-bottom: 2px;
+        }
+        .text-success { color: #2e7d32; }
+        .text-error { color: #c62828; }
+
+        .btn-group { display: flex; gap: 5px; }
+
+        .btn-action {
+            flex: 1;
+            border: none;
+            border-radius: 14px;
+            padding: 8px 0;
+            font-size: 13px;
+            font-weight: 800;
+            cursor: pointer;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.12);
+        }
+        
+        .btn-check { background: #c62828; color: white; }
+        .btn-next { background: #00873c; color: white; }
+        .btn-reset { background: #90a4ae; color: white; flex: 0.5; }
+        .btn-action:active { opacity: 0.85; }
+    </style>
+</head>
+<body>
+
+<div class="snow-layer" id="snow-layer"></div>
+<div class="confetti-layer" id="confetti-layer"></div>
+
+<!-- 全答對耶誕慶祝彈窗 -->
+<div class="celebration-overlay" id="celebration-overlay">
+    <div class="celebration-card">
+        <div class="celeb-emoji">🎅🎁</div>
+        <div class="celeb-title">太棒了！完全正確！</div>
+        <div class="celeb-sub">惠心是超厲害的耶誕小幫手！</div>
+        <div class="celeb-score">+10 分 ⭐</div>
+        <button class="celeb-btn" onclick="closeCelebrationAndNext()">🎄 繼續下一題</button>
+    </div>
+</div>
+
+<div class="app-card">
+    <div class="header">
+        <div class="title">🎄 惠心的耶誕全家效期排面練習 🎅</div>
+        <div class="info-bar">
+            <span id="today-display">📅 今日: --</span>
+            <div>
+                得分:<span class="score-val" id="total-score">0</span> ｜ 
+                對:<span class="correct-val" id="correct-count">0</span> 
+                錯:<span class="wrong-val" id="wrong-count">0</span>
+            </div>
+        </div>
+        <div class="year-warning" id="year-notice">
+            🎁 注意：這題有跨到明年 (2027) 喔！明年要放在最後面（最上面）！
+        </div>
+    </div>
+
+    <div>
+        <div class="section-label">👇 選擇點擊卡片（擺入貨架）：</div>
+        <div class="source-grid" id="source-tags"></div>
+    </div>
+
+    <div>
+        <div class="section-label" style="color:#0082c3;">🛒 貨架縱深陳列（由內而外）：</div>
+        <div class="shelf-container">
+            <div class="shelf-header-tag">⬆️ 貨架最後面（遠效期 / 後賣）</div>
+            
+            <div class="shelf-slot" id="slot-5"></div>
+            <div class="shelf-slot" id="slot-4"></div>
+            <div class="shelf-slot" id="slot-3"></div>
+            <div class="shelf-slot" id="slot-2"></div>
+            <div class="shelf-slot" id="slot-1"></div>
+            <div class="shelf-slot" id="slot-0"></div>
+
+            <div class="shelf-footer-tag">⬇️ 貨架最前面（近效期 / 先賣）</div>
+        </div>
+
+        <!-- 全家藍膠囊身體剪影 + 紅色耶誕帽 -->
+        <div class="person-container">
+            <svg width="120" height="54" viewBox="0 0 140 60" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <rect x="41" y="42" width="58" height="15" rx="7.5" fill="#00a0e9"/>
+                <g class="hand-reach">
+                    <path d="M 42 46 C 32 35, 34 20, 44 11 C 49 8, 54 15, 49 22 C 44 30, 47 38, 50 45 Z" fill="#00a0e9"/>
+                    <path d="M 98 46 C 108 35, 106 20, 96 11 C 91 8, 86 15, 91 22 C 96 30, 93 38, 90 45 Z" fill="#00a0e9"/>
+                </g>
+                <circle cx="70" cy="36" r="13.5" fill="#00a0e9"/>
+                <path d="M 56 30 Q 68 8 88 22 L 82 30 Z" fill="#c62828"/>
+                <rect x="55" y="28" width="29" height="5.5" rx="2.75" fill="#ffffff" stroke="#e0e0e0" stroke-width="0.6"/>
+                <circle cx="89" cy="22" r="3.8" fill="#ffffff" stroke="#e0e0e0" stroke-width="0.6"/>
+            </svg>
+            <div class="person-label">🎅 惠心小幫手站在這裡，把商品向前推進去</div>
+        </div>
+    </div>
+
+    <div>
+        <div class="feedback-area" id="feedback"></div>
+        <div class="btn-group">
+            <button class="btn-action btn-check" id="check-btn" onclick="checkAnswer()">送出檢查</button>
+            <button class="btn-action btn-next" onclick="generateQuestion()">下一題</button>
+            <button class="btn-action btn-reset" onclick="resetScore()">重置</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    // 產生柔和雪花
+    (function createSnow() {
+        const layer = document.getElementById('snow-layer');
+        const flakes = ['❄', '❅', '•'];
+        for (let i = 0; i < 16; i++) {
+            const span = document.createElement('span');
+            span.className = 'snowflake';
+            span.innerText = flakes[i % flakes.length];
+            span.style.left = Math.random() * 100 + '%';
+            span.style.fontSize = (10 + Math.random() * 9) + 'px';
+            span.style.animationDuration = (6 + Math.random() * 8) + 's';
+            span.style.animationDelay = (Math.random() * 6) + 's';
+            layer.appendChild(span);
+        }
+    })();
+
+    // 噴發耶誕彩色紙花
+    function launchConfetti() {
+        const layer = document.getElementById('confetti-layer');
+        layer.innerHTML = '';
+        const colors = ['#c62828', '#009845', '#ffb300', '#00a0e9', '#ffffff', '#ff7043'];
+        for (let i = 0; i < 55; i++) {
+            const piece = document.createElement('div');
+            piece.className = 'confetti-piece';
+            piece.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+            piece.style.left = Math.random() * 100 + '%';
+            piece.style.width = (7 + Math.random() * 6) + 'px';
+            piece.style.height = (10 + Math.random() * 8) + 'px';
+            piece.style.animationDuration = (1.8 + Math.random() * 1.6) + 's';
+            piece.style.animationDelay = (Math.random() * 0.4) + 's';
+            layer.appendChild(piece);
+        }
+        setTimeout(() => { layer.innerHTML = ''; }, 4000);
+    }
+
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+    // 耶誕鈴聲 Jingle Bells 歡樂旋律（全答對播放）
+    function playJingleBellsWin() {
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const melody = [
+            // E5 E5 E5
+            { f: 659.25, t: 0.00, d: 0.16 },
+            { f: 659.25, t: 0.18, d: 0.16 },
+            { f: 659.25, t: 0.36, d: 0.32 },
+            // E5 E5 E5
+            { f: 659.25, t: 0.72, d: 0.16 },
+            { f: 659.25, t: 0.90, d: 0.16 },
+            { f: 659.25, t: 1.08, d: 0.32 },
+            // E5 G5 C5 D5 E5
+            { f: 659.25, t: 1.44, d: 0.16 },
+            { f: 783.99, t: 1.62, d: 0.16 },
+            { f: 523.25, t: 1.80, d: 0.24 },
+            { f: 587.33, t: 2.06, d: 0.12 },
+            { f: 659.25, t: 2.20, d: 0.55 },
+            // 閃亮高音鈴聲結尾
+            { f: 1046.50, t: 2.55, d: 0.45 }
+        ];
+        melody.forEach(n => {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.value = n.f;
+            gain.gain.setValueAtTime(0.001, audioCtx.currentTime + n.t);
+            gain.gain.linearRampToValueAtTime(0.28, audioCtx.currentTime + n.t + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + n.t + n.d);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(audioCtx.currentTime + n.t);
+            osc.stop(audioCtx.currentTime + n.t + n.d + 0.02);
+        });
+    }
+
+    // 清脆耶誕小鈴鐺（點擊卡片音效）
+    function playBellClickSound() {
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const now = audioCtx.currentTime;
+        [1318.5, 1975.5].forEach((freq, idx) => {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, now);
+            gain.gain.setValueAtTime(idx === 0 ? 0.16 : 0.09, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(now);
+            osc.stop(now + 0.19);
+        });
+    }
+
+    function playErrorSound() {
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        let osc = audioCtx.createOscillator();
+        let gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(220, audioCtx.currentTime);
+        osc.frequency.setValueAtTime(180, audioCtx.currentTime + 0.15);
+        gain.gain.setValueAtTime(0.25, audioCtx.currentTime);
+        gain.gain.linearRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.3);
+    }
+
+    function closeCelebrationAndNext() {
+        playBellClickSound();
+        document.getElementById('celebration-overlay').classList.remove('show');
+        generateQuestion();
+    }
+
+    let currentCards = [];
+    let userAnswers = [];
+    let score = 0;
+    let correctCount = 0;
+    let wrongCount = 0;
+    let isChecked = false;
+
+    const today = new Date();
+    const thisYear = today.getFullYear();
+    document.getElementById('today-display').innerText = `📅 今日: ${thisYear}/${today.getMonth() + 1}/${today.getDate()}`;
+
+    function generateQuestion() {
+        document.getElementById('feedback').innerText = '';
+        document.getElementById('year-notice').style.display = 'none';
+        document.getElementById('celebration-overlay').classList.remove('show');
+        
+        for(let i=0; i<6; i++) {
+            document.getElementById(`slot-${i}`).innerHTML = '';
+        }
+        
+        userAnswers = [];
+        isChecked = false;
+        
+        let cards = [];
+        let hasCrossYear = false;
+
+        // 1. 生成 2 個近效期日期 (1 ~ 6 天之內)
+        while(cards.length < 2) {
+            let nearDays = Math.floor(Math.random() * 6) + 1;
+            let nearDate = new Date(today.getTime());
+            nearDate.setDate(today.getDate() + nearDays);
+            
+            let y = nearDate.getFullYear();
+            let displayStr = `${nearDate.getMonth() + 1}/${nearDate.getDate()}`;
+            if (y > thisYear) hasCrossYear = true;
+
+            if (!cards.some(c => c.fullKey === `${y}/${displayStr}`)) {
+                cards.push({
+                    year: y,
+                    display: displayStr,
+                    fullKey: `${y}/${displayStr}`,
+                    isNextYear: y > thisYear,
+                    timestamp: new Date(y, nearDate.getMonth(), nearDate.getDate()).getTime()
+                });
+            }
+        }
+
+        // 2. 生成其餘 4 個日期 (7天 ~ 85天)
+        while(cards.length < 6) {
+            let addDays = Math.floor(Math.random() * 79) + 7;
+            let futureDate = new Date(today.getTime());
+            futureDate.setDate(today.getDate() + addDays);
+
+            let y = futureDate.getFullYear();
+            let displayStr = `${futureDate.getMonth() + 1}/${futureDate.getDate()}`;
+            if (y > thisYear) hasCrossYear = true;
+
+            if (!cards.some(c => c.fullKey === `${y}/${displayStr}`)) {
+                cards.push({
+                    year: y,
+                    display: displayStr,
+                    fullKey: `${y}/${displayStr}`,
+                    isNextYear: y > thisYear,
+                    timestamp: new Date(y, futureDate.getMonth(), futureDate.getDate()).getTime()
+                });
+            }
+        }
+
+        if (hasCrossYear) {
+            document.getElementById('year-notice').style.display = 'block';
+        }
+
+        currentCards = [...cards];
+        let shuffled = [...cards].sort(() => Math.random() - 0.5);
+
+        const sourceContainer = document.getElementById('source-tags');
+        sourceContainer.innerHTML = '';
+        shuffled.forEach(cardObj => {
+            let div = document.createElement('div');
+            div.className = 'date-card' + (cardObj.isNextYear ? ' next-year' : '');
+            div.innerHTML = `
+                ${cardObj.isNextYear ? '<span class="next-badge">明年</span>' : ''}
+                <span class="year-sub">${cardObj.year}</span>
+                <span class="date-main">${cardObj.display}</span>
+            `;
+            div.onclick = () => selectTag(cardObj, div);
+            sourceContainer.appendChild(div);
+        });
+    }
+
+    function selectTag(cardObj, element) {
+        if (element.style.visibility === 'hidden' || userAnswers.length >= 6) return;
+        playBellClickSound();
+        element.style.visibility = 'hidden';
+        
+        let targetSlotIndex = userAnswers.length;
+        userAnswers.push(cardObj);
+
+        let slotEl = document.getElementById(`slot-${targetSlotIndex}`);
+        let div = document.createElement('div');
+        div.className = 'shelf-card' + (cardObj.isNextYear ? ' next-year' : '');
+        div.innerHTML = `
+            <span style="font-size:10px; opacity:0.85;">${cardObj.year}</span>
+            <span style="font-size:15px;">${cardObj.display}</span>
+            ${cardObj.isNextYear ? '<span style="font-size:9px; background:#ffb300; color:#3e2723; padding:1px 4px; border-radius:4px; font-weight:900;">明年</span>' : ''}
+        `;
+        div.onclick = () => deselectTag(cardObj, element, targetSlotIndex);
+        slotEl.appendChild(div);
+    }
+
+    function deselectTag(cardObj, sourceElement, slotIndex) {
+        if (isChecked) return;
+        playBellClickSound();
+        
+        if (slotIndex === userAnswers.length - 1) {
+            sourceElement.style.visibility = 'visible';
+            document.getElementById(`slot-${slotIndex}`).innerHTML = '';
+            userAnswers.pop();
+        }
+    }
+
+    function checkAnswer() {
+        if (isChecked) return;
+
+        if (userAnswers.length < currentCards.length) {
+            playErrorSound();
+            document.getElementById('feedback').className = 'feedback-area text-error';
+            document.getElementById('feedback').innerText = '請選滿 6 張卡片擺好貨架喔！';
+            return;
+        }
+
+        isChecked = true;
+
+        let sorted = [...currentCards].sort((a, b) => a.timestamp - b.timestamp);
+        let isCorrect = JSON.stringify(userAnswers.map(c => c.timestamp)) === JSON.stringify(sorted.map(c => c.timestamp));
+
+        const feedbackEl = document.getElementById('feedback');
+        if (isCorrect) {
+            playJingleBellsWin();
+            launchConfetti();
+            score += 10;
+            correctCount += 1;
+            feedbackEl.className = 'feedback-area text-success';
+            feedbackEl.innerText = '🎄 耶誕小幫手太棒了！完全正確！+10分';
+            document.getElementById('celebration-overlay').classList.add('show');
+        } else {
+            playErrorSound();
+            wrongCount += 1;
+            feedbackEl.className = 'feedback-area text-error';
+            let sortedDisplays = sorted.map(c => c.display).join(' ⬅️ ');
+            feedbackEl.innerText = '❌ 由前到後：' + sortedDisplays;
+        }
+
+        updateScoreBoard();
+    }
+
+    function updateScoreBoard() {
+        document.getElementById('total-score').innerText = score;
+        document.getElementById('correct-count').innerText = correctCount;
+        document.getElementById('wrong-count').innerText = wrongCount;
+    }
+
+    function resetScore() {
+        playBellClickSound();
+        score = 0;
+        correctCount = 0;
+        wrongCount = 0;
+        updateScoreBoard();
+        generateQuestion();
+    }
+
+    generateQuestion();
+</script>
+
+</body>
+</html>
