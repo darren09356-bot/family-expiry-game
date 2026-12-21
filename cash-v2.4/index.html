@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.23.0/umd/index.min.js"></script>
-    <title>惠心的全家收銀防呆練習 v3.2</title>
+    <title>惠心的全家收銀防呆練習 v3.3</title>
     <style>
         * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
 
@@ -693,7 +693,7 @@
 <div class="app-card">
     <div class="header">
         <div class="top-bar">
-            <div class="title">🏪 惠心的全家收銀防呆 v3.2</div>
+            <div class="title">🏪 惠心的全家收銀防呆 v3.3</div>
             <div class="mode-group">
                 <button class="mode-btn" id="btn-gentle" onclick="setMode('gentle')">溫和模式</button>
                 <button class="mode-btn active" id="btn-challenge" onclick="setMode('challenge')">挑戰模式</button>
@@ -826,6 +826,23 @@
     const sisterAudio = new Audio('./sister.mp3?v=2.6');
     sisterAudio.preload = 'auto';
     sisterAudio.volume = 1.0;
+
+    // 金額按錯語音提醒 MP3（與本 HTML 同資料夾）
+    const wrongAudio = new Audio('./wrong.mp3?v=3.3');
+    wrongAudio.preload = 'auto';
+    wrongAudio.volume = 1.0;
+
+    function playWrongAmountVoice() {
+        try {
+            wrongAudio.pause();
+            wrongAudio.currentTime = 0;
+            wrongAudio.volume = 1.0;
+            const playPromise = wrongAudio.play();
+            if (playPromise && typeof playPromise.catch === 'function') {
+                playPromise.catch(() => {});
+            }
+        } catch (_) {}
+    }
 
     function ensureAudio() {
         if (!audioCtx) {
@@ -1697,16 +1714,19 @@
         const entered = parseInt(inputBuffer, 10);
         if (Number.isNaN(entered)) {
             playErrorSound();
+            playWrongAmountVoice();
             setFeedback('請先輸入客人給的金額再按確認喔！', 'warn');
             return;
         }
         if (entered < totalDue) {
             playErrorSound();
+            playWrongAmountVoice();
             setFeedback(`實收 $${entered} 小於應收 $${totalDue}，金額不夠！可請客人補或按呼叫姊姊。`, 'warn');
             return;
         }
         if (entered !== expectedPaid) {
             playErrorSound();
+            playWrongAmountVoice();
             setFeedback(`再看一次客人手上的紙鈔與硬幣喔（你輸入 $${entered}）`, 'warn');
             return;
         }
