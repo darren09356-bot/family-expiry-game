@@ -3,7 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>惠心的全家收銀防呆練習 v2.9</title>
+    <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.23.0/umd/index.min.js"></script>
+    <title>惠心的全家收銀防呆練習 v3.0</title>
     <style>
         * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
 
@@ -629,7 +630,7 @@
 <div class="app-card">
     <div class="header">
         <div class="top-bar">
-            <div class="title">🏪 惠心的全家收銀防呆 v2.9</div>
+            <div class="title">🏪 惠心的全家收銀防呆 v3.0</div>
             <div class="mode-group">
                 <button class="mode-btn" id="btn-gentle" onclick="setMode('gentle')">溫和模式</button>
                 <button class="mode-btn active" id="btn-challenge" onclick="setMode('challenge')">挑戰模式</button>
@@ -1054,6 +1055,9 @@
     let lastScanAt = 0;
     let scanStarting = false;
     let scanWatchdog = null;
+    let zxingReader = null;
+    let zxingControls = null;
+    let scanSession = 0;
 
     function setMode(nextMode) {
         mode = nextMode;
@@ -1306,6 +1310,9 @@
     }
 
     function stopCameraScan() {
+        scanSession++;
+        if (zxingControls) { try { zxingControls.stop(); } catch (_) {} zxingControls = null; }
+        if (zxingReader) { try { zxingReader.reset(); } catch (_) {} zxingReader = null; }
         if (scanDetectorTimer) { clearInterval(scanDetectorTimer); scanDetectorTimer = null; }
         if (scanWatchdog) { clearTimeout(scanWatchdog); scanWatchdog = null; }
         scanStarting = false;
@@ -1325,124 +1332,252 @@
         if (btn) btn.innerText = '📷 用相機掃條碼';
     }
 
+    function cameraErrorText(err) {
+        const name = err && err.name ? err.name : 'UnknownError';
+        const friendly = {
+            NotAllowedError: '相機權限被擋住了，請用 Chrome 開啟（不要在 LINE 裡開），並在瀏覽器設定允許相機',
+            SecurityError: '瀏覽器基於安全擋住相機，請用 Chrome 開啟（不要在 LINE 裡開）',
+            NotReadableError: '相機被其他 App 佔用或暫時讀不到，請關閉其他正在用相機的 App 再試',
+            OverconstrainedError: '這台手機不支援要求的相機設定，已自動換其他方式還是打不開',
+            NotFoundError: '找不到可用的相機',
+            AbortError: '相機啟動被中斷，請再按一次'
+        }[name] || '相機打不開，請再按一次';
+        return { name, text: friendly };
+    }
+
+    async function getCameraStreamWithFallback() {
+        // 依序嘗試：後鏡頭 → 任意相機 → 前鏡頭。不指定 width/height，避免部分手機拿到黑畫面。
+        const attempts = [
+            { video: { facingMode: { ideal: 'environment' } } },
+            { video: true },
+            { video: { facingMode: 'user' } }
+        ];
+        let lastErr = null;
+        for (const constraints of attempts) {
+            try {
+                return await navigator.mediaDevices.getUserMedia(constraints);
+            } catch (err) {
+                lastErr = err;
+            }
+        }
+        throw lastErr || new Error('getUserMedia failed');
+    }
+
+    function isVideoFrameBlack(video) {
+        try {
+            if (!video.videoWidth || !video.videoHeight) return false;
+            const canvas = document.createElement('canvas');
+            canvas.width = 32;
+            canvas.height = 24;
+            const ctx = canvas.getContext('2d', { willReadFrequently: true });
+            if (!ctx) return false;
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+            const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+            let total = 0;
+            let count = 0;
+            for (let i = 0; i < data.length; i += 16) {
+                total += (data[i] + data[i + 1] + data[i + 2]) / 3;
+                count++;
+            }
+            return count > 0 && (total / count) < 8;
+        } catch (_) {
+            return false;
+        }
+    }
+
+    function getZXingReaderClass() {
+        const lib = (typeof window !== 'undefined' && (window.ZXing || window.ZXingBrowser)) || null;
+        return lib && lib.BrowserMultiFormatReader ? { lib, Reader: lib.BrowserMultiFormatReader } : null;
+    }
+
+    function makeZXingReader() {
+        const found = getZXingReaderClass();
+        if (!found) return null;
+        let hints = null;
+        try {
+            if (found.lib.DecodeHintType && found.lib.BarcodeFormat) {
+                hints = new Map();
+                hints.set(found.lib.DecodeHintType.POSSIBLE_FORMATS, [
+                    found.lib.BarcodeFormat.CODE_128,
+                    found.lib.BarcodeFormat.EAN_13,
+                    found.lib.BarcodeFormat.EAN_8,
+                    found.lib.BarcodeFormat.UPC_A,
+                    found.lib.BarcodeFormat.CODE_39,
+                    found.lib.BarcodeFormat.QR_CODE
+                ]);
+                hints.set(found.lib.DecodeHintType.TRY_HARDER, true);
+            }
+        } catch (_) { hints = null; }
+        return hints ? new found.Reader(hints, 300) : new found.Reader();
+    }
+
+    function onScannedRaw(raw) {
+        const code = String(raw || '').trim();
+        if (!code) return;
+        const now = Date.now();
+        if (code === lastScanCode && now - lastScanAt < 2000) return;
+        lastScanCode = code; lastScanAt = now;
+        handleScannedCode(code);
+    }
+
+    function armScanWatchdog(video, hint, btn, wrap) {
+        if (scanWatchdog) clearTimeout(scanWatchdog);
+        scanWatchdog = setTimeout(() => {
+            if (!scanStream && !zxingReader) return;
+            if (!video.videoWidth || video.videoWidth === 0) {
+                setScanStatus('⚠️ 相機沒有畫面，請再按一次「用相機掃條碼」');
+                hint.innerText = '⚠️ 相機沒有畫面，請再按一次「用相機掃條碼」重新啟動；也請檢查其他 App 有沒有佔用相機。還是不行就直接點下面的商品。';
+                if (btn) btn.innerText = '📷 再按一次開啟相機';
+                stopCameraScan();
+                if (wrap) wrap.classList.add('show');
+                setScanStatus('⚠️ 相機沒有畫面，請再按一次');
+            } else if (isVideoFrameBlack(video)) {
+                setScanStatus('⚠️ 畫面黑黑的，檢查鏡頭');
+                hint.innerText = '⚠️ 相機有開啟但畫面黑黑的：請檢查鏡頭有沒有被遮住，其他 App（相機、LINE、視訊）有沒有佔用相機，關掉後再按一次「用相機掃條碼」。也可以直接點下面的商品練習！';
+            }
+        }, 3000);
+    }
+
+    async function startZXingScan(video, hint, btn, wrap, session) {
+        // ZXing 連續掃描：Android Chrome 與 iPhone Safari 都可掃一維條碼 + QR。
+        // 依序嘗試 decodeFromVideoDevice（後鏡頭）→ 任意相機 → 前鏡頭，不指定解析度。
+        const attempts = [
+            reader => reader.decodeFromVideoDevice(undefined, video, onZXingResult),
+            reader => reader.decodeFromConstraints({ video: true }, video, onZXingResult),
+            reader => reader.decodeFromConstraints({ video: { facingMode: 'user' } }, video, onZXingResult)
+        ];
+        function onZXingResult(result, err) {
+            if (session !== scanSession) return;
+            if (result) onScannedRaw(typeof result.getText === 'function' ? result.getText() : result.text);
+            // NotFound/Checksum/Format 是掃描中正常錯誤，忽略不提示
+        }
+        let lastErr = null;
+        for (const attempt of attempts) {
+            if (session !== scanSession) return false;
+            const reader = makeZXingReader();
+            if (!reader) return false;
+            zxingReader = reader;
+            try {
+                const controls = await Promise.race([
+                    attempt(reader),
+                    new Promise((_, reject) => setTimeout(() => {
+                        const e = new Error('camera start timeout'); e.name = 'TimeoutError'; reject(e);
+                    }, 7000))
+                ]);
+                if (session !== scanSession) { try { reader.reset(); } catch (_) {} return false; }
+                zxingControls = controls && typeof controls.stop === 'function' ? controls : null;
+                scanStream = video.srcObject || scanStream;
+                // ZXing attach 後確保立刻播放（iOS 需 muted+playsinline+autoplay）
+                video.muted = true; video.playsInline = true; video.autoplay = true;
+                try { await video.play(); } catch (_) {}
+                scanStream = video.srcObject || scanStream;
+                return true;
+            } catch (err) {
+                lastErr = err;
+                try { reader.reset(); } catch (_) {}
+                if (zxingReader === reader) zxingReader = null;
+                zxingControls = null;
+            }
+        }
+        throw lastErr || new Error('ZXing camera failed');
+    }
+
+    async function startBarcodeDetectorScan(video, hint, btn, wrap, session) {
+        // 備援：瀏覽器內建 BarcodeDetector（Android Chrome）
+        let detector = null;
+        try {
+            detector = new BarcodeDetector({ formats: ['code_128', 'ean_13', 'ean_8', 'upc_a', 'code_39', 'qr_code'] });
+        } catch (_) {
+            try { detector = new BarcodeDetector({ formats: ['qr_code'] }); } catch (_) { detector = null; }
+        }
+        if (!detector) return false;
+        scanStream = await getCameraStreamWithFallback();
+        if (session !== scanSession) { try { scanStream.getTracks().forEach(t => t.stop()); } catch (_) {} scanStream = null; return false; }
+        video.muted = true; video.playsInline = true; video.autoplay = true;
+        video.setAttribute('autoplay', ''); video.setAttribute('playsinline', ''); video.setAttribute('muted', '');
+        video.srcObject = scanStream;
+        try { await video.play(); } catch (_) {
+            await new Promise(r => setTimeout(r, 300));
+            try { await video.play(); } catch (_) {}
+        }
+        if (scanDetectorTimer) clearInterval(scanDetectorTimer);
+        scanDetectorTimer = setInterval(async () => {
+            if (!scanStream || !video.videoWidth) return;
+            try {
+                const codes = await detector.detect(video);
+                for (const code of codes) onScannedRaw(code.rawValue);
+            } catch (_) {}
+        }, 350);
+        return true;
+    }
+
     async function startCameraScan() {
         const hint = document.getElementById('scan-hint');
         const wrap = document.getElementById('scan-video-wrap');
         const video = document.getElementById('scan-video');
         const btn = document.getElementById('scan-cam-btn');
         if (scanStarting) return;
-        if (scanStream) { // 已在掃，再按一次當重新啟動
-            stopCameraScan();
-        }
-        // 先把影像區 show 出來（固定高度），避免 play 時元素還沒顯示、手機畫面空白
+        if (scanStream || zxingReader) stopCameraScan();
+        const session = ++scanSession;
         if (wrap) wrap.classList.add('show');
         setScanStatus('📷 相機啟動中…請允許相機權限');
         if (btn) btn.innerText = '📷 相機啟動中…';
         hint.innerText = '相機啟動中…如果跳出權限視窗，請按「允許」。';
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
             setScanStatus('⚠️ 這個瀏覽器不支援相機');
-            hint.innerText = '⚠️ 這台手機/瀏覽器不支援相機掃碼，沒關係，直接點下面的商品一樣可以練習！（LINE 裡面開常常被擋，請用 Chrome 開）';
+            hint.innerText = '⚠️ 這台手機/瀏覽器不支援相機掃碼，沒關係，直接點下面的商品一樣可以練習！（LINE 裡面開常常被擋，請用 Chrome 或 Safari 開）';
             if (btn) btn.innerText = '📷 用相機掃條碼';
             playErrorSound();
             return;
         }
         scanStarting = true;
         try {
-            let detector = null;
-            if ('BarcodeDetector' in window) {
+            video.muted = true; video.playsInline = true; video.autoplay = true;
+            video.setAttribute('autoplay', ''); video.setAttribute('playsinline', ''); video.setAttribute('muted', '');
+            let started = false;
+            let zxingErr = null;
+            if (getZXingReaderClass()) {
                 try {
-                    detector = new BarcodeDetector({ formats: ['code_128', 'ean_13', 'ean_8', 'upc_a', 'code_39', 'qr_code'] });
-                } catch (_) {
-                    try { detector = new BarcodeDetector({ formats: ['qr_code'] }); } catch (_) { detector = null; }
+                    started = await startZXingScan(video, hint, btn, wrap, session);
+                } catch (err) {
+                    zxingErr = err;
+                    started = false;
                 }
             }
-            scanStream = await navigator.mediaDevices.getUserMedia({
-                video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
-                audio: false
-            });
-            const track = scanStream.getVideoTracks && scanStream.getVideoTracks()[0];
-            if (track) {
-                track.onended = () => {
-                    setScanStatus('⚠️ 相機中斷了，請再按一次「用相機掃條碼」');
-                    hint.innerText = '⚠️ 相機中斷了，請再按一次「用相機掃條碼」，或直接點下面的商品。';
-                    stopCameraScan();
-                    if (wrap) wrap.classList.add('show');
-                    setScanStatus('⚠️ 相機中斷了，請再按一次');
-                };
-            }
-            video.muted = true;
-            video.playsInline = true;
-            video.setAttribute('autoplay', '');
-            video.setAttribute('playsinline', '');
-            video.srcObject = scanStream;
-            // 等 metadata 就緒再 play；逾時也嘗試 play
-            await new Promise(resolve => {
-                let done = false;
-                const finish = () => { if (!done) { done = true; resolve(); } };
-                if (video.readyState >= 1 && video.videoWidth > 0) { finish(); return; }
-                video.onloadedmetadata = finish;
-                video.oncanplay = finish;
-                setTimeout(finish, 2500);
-            });
-            try {
-                await video.play();
-            } catch (_) {
-                // play 失敗重試一次
-                await new Promise(r => setTimeout(r, 300));
-                await video.play();
+            if (!started && session === scanSession && 'BarcodeDetector' in window) {
+                // ZXing 失敗或 CDN 沒載入時，改用瀏覽器內建辨識
+                try { started = await startBarcodeDetectorScan(video, hint, btn, wrap, session); }
+                catch (err) { if (!zxingErr) zxingErr = err; }
             }
             scanStarting = false;
+            if (session !== scanSession) return;
+            if (!started) {
+                if (!getZXingReaderClass() && !('BarcodeDetector' in window)) {
+                    setScanStatus('⚠️ 掃碼程式載入失敗');
+                    hint.innerText = '⚠️ 掃碼程式載入失敗（可能是網路問題），沒關係，直接點下面的商品一樣可以練習！';
+                } else if (zxingErr) {
+                    const info = cameraErrorText(zxingErr);
+                    setScanStatus('⚠️ 相機打不開（' + info.name + '）');
+                    hint.innerText = '⚠️ ' + info.text + '（錯誤：' + info.name + '）。也可以直接點下面的商品練習！';
+                } else {
+                    setScanStatus('⚠️ 相機打不開，請再按一次');
+                    hint.innerText = '⚠️ 相機打不開，請再按一次「用相機掃條碼」；還是不行就直接點下面的商品。';
+                }
+                if (btn) btn.innerText = '📷 再按一次開啟相機';
+                playErrorSound();
+                return;
+            }
             if (btn) btn.innerText = '📷 相機掃描中…對準商品條碼';
             setScanStatus('✅ 相機已開啟，把條碼對準框框');
             hint.innerText = '相機已開啟，把商品條碼放在綠色框框裡，掃到會嗶一聲自動加入。';
-            // watchdog：3 秒後還是沒畫面（videoWidth=0）就提示重按
-            if (scanWatchdog) clearTimeout(scanWatchdog);
-            scanWatchdog = setTimeout(() => {
-                if (scanStream && (!video.videoWidth || video.videoWidth === 0)) {
-                    setScanStatus('⚠️ 相機沒有畫面，請再按一次「用相機掃條碼」');
-                    hint.innerText = '⚠️ 相機沒有畫面，請再按一次「用相機掃條碼」重新啟動；還是不行就直接點下面的商品。';
-                    if (btn) btn.innerText = '📷 再按一次開啟相機';
-                    // 停掉舊串流，下一次按鈕會重新 getUserMedia
-                    if (scanDetectorTimer) { clearInterval(scanDetectorTimer); scanDetectorTimer = null; }
-                    if (scanStream) { try { scanStream.getTracks().forEach(t => t.stop()); } catch (_) {} scanStream = null; }
-                    try { video.pause(); video.srcObject = null; } catch (_) {}
-                }
-            }, 3000);
-            if (!detector) {
-                setScanStatus('⚠️ 相機有畫面，但瀏覽器不支援條碼辨識');
-                hint.innerText = '⚠️ 相機開了，但這個瀏覽器不支援條碼辨識（iPhone Safari 常這樣），請直接點下面的商品，一樣可以練習！';
-                return;
-            }
-            if (scanDetectorTimer) clearInterval(scanDetectorTimer);
-            scanDetectorTimer = setInterval(async () => {
-                if (!scanStream || !video.videoWidth) return;
-                try {
-                    const codes = await detector.detect(video);
-                    for (const code of codes) {
-                        const raw = (code.rawValue || '').trim();
-                        if (!raw) continue;
-                        const now = Date.now();
-                        if (raw === lastScanCode && now - lastScanAt < 2000) continue;
-                        lastScanCode = raw; lastScanAt = now;
-                        handleScannedCode(raw);
-                    }
-                } catch (_) { /* 單幀失敗忽略 */ }
-            }, 350);
+            armScanWatchdog(video, hint, btn, wrap);
         } catch (err) {
             scanStarting = false;
-            const name = err && err.name ? err.name : '';
+            const info = cameraErrorText(err);
             stopCameraScan();
             if (wrap) wrap.classList.add('show');
-            if (name === 'NotAllowedError' || name === 'SecurityError') {
-                setScanStatus('⚠️ 相機權限被擋住了');
-                hint.innerText = '⚠️ 相機權限被擋住了：請用 Chrome 開啟（不要在 LINE 裡開），並在瀏覽器設定允許相機。也可以直接點下面的商品練習！';
-            } else if (name === 'NotFoundError' || name === 'OverconstrainedError') {
-                setScanStatus('⚠️ 找不到可用的相機');
-                hint.innerText = '⚠️ 找不到可用的相機，沒關係，直接點下面的商品一樣可以練習！';
-            } else {
-                setScanStatus('⚠️ 相機打不開，請再按一次');
-                hint.innerText = '⚠️ 相機打不開，請再按一次「用相機掃條碼」；還是不行就直接點下面的商品。';
-            }
+            setScanStatus('⚠️ 相機打不開（' + info.name + '）');
+            hint.innerText = '⚠️ ' + info.text + '（錯誤：' + info.name + '）。也可以直接點下面的商品練習！';
             playErrorSound();
         }
     }
