@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.23.0/umd/index.min.js"></script>
-    <title>惠心的全家收銀防呆練習 v3.9</title>
+    <title>惠心的全家收銀防呆練習 v3.10</title>
     <style>
         * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
 
@@ -489,8 +489,11 @@
             color: #ffffff;
             border: none;
             border-radius: 14px;
-            padding: 11px 0;
-            font-size: 15px;
+            padding: 11px 6px;
+            font-size: clamp(13px, 4vw, 15px);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
             font-weight: 900;
             cursor: pointer;
             box-shadow: 0 4px 10px rgba(230,74,25,0.3);
@@ -504,6 +507,15 @@
         @keyframes sosGlow {
             0%, 100% { transform: scale(1); }
             50% { transform: scale(1.02); }
+        }
+        /* v3.10 卡住時的輕提示脈動（溫和模式也輕，不警報） */
+        .sos-btn.hint-pulse {
+            animation: sosHintGlow 1.8s ease-in-out infinite;
+            box-shadow: 0 0 0 3px rgba(255, 167, 38, 0.45);
+        }
+        @keyframes sosHintGlow {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.01); }
         }
         .sub-btn-row { display: flex; gap: 6px; }
         .btn-sub {
@@ -825,7 +837,7 @@
 <div class="app-card">
     <div class="header">
         <div class="top-bar">
-            <div class="title">🏪 惠心的全家收銀防呆 v3.9</div>
+            <div class="title">🏪 惠心的全家收銀防呆 v3.10</div>
             <div class="mode-group">
                 <button class="mode-btn active" id="btn-gentle" onclick="setMode('gentle')">溫和模式</button>
                 <button class="mode-btn" id="btn-challenge" onclick="setMode('challenge')">挑戰模式</button>
@@ -938,7 +950,7 @@
     </div>
 
     <div class="footer-actions">
-        <button class="sos-btn" id="sos-btn" onclick="callSister()">🆘 呼叫姊姊（「姊姊，這邊需要支援！」）</button>
+        <button class="sos-btn" id="sos-btn" onclick="callSister()">🆘 呼叫姊姊（排隊人多、遇到不會都可以叫）</button>
         <div class="sub-btn-row">
             <button class="btn-sub btn-scan" onclick="openScanPanel()">📷 掃碼加商品</button>
             <button class="btn-sub btn-next" onclick="nextRound()">換下一題</button>
@@ -1282,6 +1294,8 @@
     let basketItems = [];
     let countedItems = new Set();
     let wrongAttempts = 0;
+    let stepWrongAttempts = 0; // v3.10 步驟連錯次數
+    let sosHintActive = false; // v3.10 卡住時輕提示呼叫姊姊
     let countHistory = [];
     let customerMoneyPieces = []; // v3.7 客人遞出的每一張紙鈔、每一顆硬幣（與主畫面一致）
     let scanStream = null;
@@ -1294,6 +1308,28 @@
     let zxingControls = null;
     let scanSession = 0;
 
+    // v3.10 呼叫姊姊合理化：卡住時溫柔提示，不強迫、不扣分
+    function showSisterHint() {
+        sosHintActive = true;
+        const sosBtn = document.getElementById('sos-btn');
+        if (sosBtn) sosBtn.classList.add('hint-pulse');
+    }
+    function clearSisterHint() {
+        sosHintActive = false;
+        stepWrongAttempts = 0;
+        const sosBtn = document.getElementById('sos-btn');
+        if (sosBtn) sosBtn.classList.remove('hint-pulse');
+    }
+    function registerStepWrong(message) {
+        stepWrongAttempts++;
+        if (stepWrongAttempts >= 2) {
+            showSisterHint();
+            setFeedback(message + ' 需要幫忙可以呼叫姊姊喔，不用硬撐。', 'help');
+        } else {
+            setFeedback(message, 'warn');
+        }
+    }
+
     function setMode(nextMode) {
         mode = nextMode;
         document.getElementById('btn-gentle').classList.toggle('active', mode === 'gentle');
@@ -1302,11 +1338,11 @@
             stopQueueTimer();
             queueCount = 1;
             renderQueue();
-            setFeedback('已切回溫和模式，慢慢來、不急喔！', '');
+            setFeedback('已切回溫和模式，慢慢來、不急喔！遇到不會也可以呼叫姊姊。', '');
         } else {
             renderQueue();
             startQueueTimer();
-            setFeedback('挑戰模式慢慢來，排隊人多時可以呼叫姊姊，不用緊張。', 'help');
+            setFeedback('挑戰模式慢慢來，排隊人多、遇到不會都可以呼叫姊姊，不用緊張。', 'help');
         }
     }
 
@@ -1380,6 +1416,7 @@
         lane.classList.toggle('warn-red', isChallenge && queueCount === 4);
         lane.classList.toggle('warn-alarm', isChallenge && queueCount >= MAX_QUEUE);
         sosBtn.classList.toggle('pulse-sos', isBusy);
+        sosBtn.classList.toggle('hint-pulse', sosHintActive && !isBusy);
 
         let html = '';
         for (let i = 0; i < queueCount; i++) {
@@ -1499,6 +1536,7 @@
         currentStep = 0;
         paidConfirmed = false;
         wrongAttempts = 0;
+        clearSisterHint();
         countHistory = [];
         inputBuffer = '';
         rewardGivenThisRound = false;
@@ -1573,6 +1611,7 @@
         countedItems = new Set();
         paidConfirmed = false;
         wrongAttempts = 0;
+        clearSisterHint();
         countHistory = [];
         inputBuffer = '';
         renderBasket({ scrollToLatest });
@@ -2038,9 +2077,10 @@
         playErrorSound();
         playWrongAmountVoice();
         if (wrongAttempts >= 2) {
-            setFeedback('沒關係，我們一起慢慢數。先數紙鈔，再數硬幣。', 'help');
+            showSisterHint();
+            setFeedback('沒關係，我們一起慢慢數。先數紙鈔，再數硬幣。需要幫忙也可以呼叫姊姊喔。', 'help');
             openCountingHelp();
-            document.getElementById('count-help-msg').innerText = '我們一起數：先紙鈔，再硬幣，50 的先、10 的再來。';
+            document.getElementById('count-help-msg').innerText = '我們一起數：先紙鈔，再硬幣，50 的先、10 的再來。需要幫忙也可以呼叫姊姊喔。';
         } else {
             setFeedback(message + ' 先數紙鈔，再數硬幣，50 的先、10 的再來，慢慢重數一次。', 'warn');
         }
@@ -2049,7 +2089,7 @@
     function openKeypad() {
         if (currentStep < 2) {
             playErrorSound();
-            setFeedback(currentStep < 1 ? '沒關係，慢慢來。先清點商品件數喔！' : '很好！先按「步驟 2：過點鈔機」再輸入實收喔！', 'warn');
+            registerStepWrong(currentStep < 1 ? '沒關係，慢慢來。先清點商品件數喔！' : '很好！先按「步驟 2：過點鈔機」再輸入實收喔！');
             return;
         }
         playKeyClick();
@@ -2092,6 +2132,7 @@
 
         paidConfirmed = true;
         wrongAttempts = 0;
+        clearSisterHint();
         playConfirmBeep();
         closeKeypad();
         const change = entered - totalDue;
@@ -2111,7 +2152,7 @@
             playErrorSound();
             btn.classList.add('shake');
             setTimeout(() => btn.classList.remove('shake'), 350);
-            setFeedback(`沒關係，慢慢來。先做「${STEP_NAMES[currentStep + 1]}」喔！`, 'warn');
+            registerStepWrong(`沒關係，慢慢來。先做「${STEP_NAMES[currentStep + 1]}」喔！`);
             return;
         }
 
@@ -2119,7 +2160,7 @@
             playErrorSound();
             btn.classList.add('shake');
             setTimeout(() => btn.classList.remove('shake'), 350);
-            setFeedback(`慢慢點，還有 ${basketItems.length - countedItems.size} 件沒有點到，不要漏算喔！`, 'warn');
+            registerStepWrong(`慢慢點，還有 ${basketItems.length - countedItems.size} 件沒有點到，不要漏算喔！`);
             updateStepUI();
             return;
         }
@@ -2127,11 +2168,12 @@
         if (stepNum >= 3 && !paidConfirmed) {
             playErrorSound();
             if (currentStep >= 2) openKeypad();
-            setFeedback('慢慢來，先輸入客人給的金額並按「確認實收」喔！', 'warn');
+            registerStepWrong('慢慢來，先輸入客人給的金額並按「確認實收」喔！');
             return;
         }
 
         currentStep = stepNum;
+        clearSisterHint();
         updateStepUI();
 
         if (stepNum === 1) {
@@ -2175,6 +2217,7 @@
 
     function callSister() {
         speakSupportPhrase();
+        clearSisterHint();
 
         if (queueCount > 1) {
             const wasBusy = queueCount >= 3;
@@ -2185,12 +2228,12 @@
                 rewardGivenThisRound = true;
                 score += 10;
                 document.getElementById('score-val').innerText = score;
-                setFeedback(`姊姊來支援了！排隊減 1 人（剩 ${queueCount} 人），+10 分！`, 'ok');
+                setFeedback(`叫支援是正確的，很棒！姊姊來了，排隊減 1 人（剩 ${queueCount} 人），+10 分！`, 'ok');
             } else {
-                setFeedback(`已呼叫姊姊支援！排隊減 1 人（剩 ${queueCount} 人）`, 'help');
+                setFeedback(`叫支援是正確的，很棒！姊姊來支援了，排隊減 1 人（剩 ${queueCount} 人）。`, 'ok');
             }
         } else {
-            setFeedback('已唸出「姊姊，這邊需要支援！」（目前剩 1 位結帳中）', 'help');
+            setFeedback('叫支援是正確的，很棒！已唸出「姊姊，這邊需要支援！」遇到不會叫姊姊就對了。', 'ok');
         }
     }
 
