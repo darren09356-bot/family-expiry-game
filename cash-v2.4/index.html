@@ -3,17 +3,17 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>惠心的全家收銀防呆練習 v2.5</title>
+    <title>惠心的全家收銀防呆練習 v2.6</title>
     <style>
         * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
 
         html, body {
-            min-height: 100%;
+            height: 100%;
+            height: 100dvh;
             margin: 0;
             padding: 0;
-            overflow-x: hidden;
-            overflow-y: auto;
-            -webkit-overflow-scrolling: touch;
+            overflow: hidden;
+            overscroll-behavior: none;
             background: linear-gradient(135deg, #0077b6 0%, #00a0e9 50%, #009845 100%);
             display: flex;
             justify-content: center;
@@ -23,8 +23,9 @@
         .app-card {
             width: 100%;
             max-width: 440px;
-            min-height: 100vh;
-            min-height: 100dvh;
+            height: 100vh;
+            height: 100dvh;
+            overflow: hidden;
             background: #f5f9fc;
             display: flex;
             flex-direction: column;
@@ -36,10 +37,13 @@
         }
 
         @media (min-width: 768px) {
-            body { align-items: center; padding: 18px; }
+            html, body { height: auto; overflow: auto; }
+            body { min-height: 100dvh; align-items: center; padding: 18px; }
             .app-card {
                 max-width: 880px;
+                height: auto;
                 min-height: auto;
+                overflow: visible;
                 border-radius: 18px;
                 padding: 16px 20px;
             }
@@ -494,6 +498,71 @@
             font-weight: 800;
             cursor: pointer;
         }
+
+        /* ===== 手機一整面式 v2.6：一屏全顯示、不用捲動 ===== */
+        @media (max-width: 767px) {
+            .app-card {
+                gap: clamp(3px, 0.7dvh, 6px);
+                padding: clamp(4px, 0.8dvh, 8px) 8px calc(clamp(4px, 0.8dvh, 8px) + env(safe-area-inset-bottom));
+                border-top-width: 4px;
+            }
+            .header { flex: none; padding: 4px 8px; gap: 3px; border-radius: 10px; }
+            .title { font-size: clamp(12px, 1.9dvh, 15px); white-space: nowrap; }
+            .mode-btn { font-size: 10px; padding: 2px 6px; white-space: nowrap; }
+            .status-row { font-size: 11px; }
+            .score-val { font-size: 13px; }
+            .queue-lane { min-height: clamp(30px, 5dvh, 40px); padding: 2px 7px; }
+            .walker { font-size: clamp(15px, 2.4dvh, 20px); }
+            .queue-status-text { font-size: 10.5px; }
+            .main-grid { flex: 1 1 auto; min-height: 0; gap: clamp(3px, 0.7dvh, 6px); }
+            .main-grid > div:first-child { gap: clamp(3px, 0.7dvh, 6px) !important; flex: none; }
+            .pos-topbar { font-size: 10px; padding: 3px 8px; }
+            .pos-items { padding: 3px 8px; font-size: 10.5px; }
+            .pos-item-row { margin: 0; line-height: 1.35; }
+            .customer-hand { padding: 4px 7px; gap: 3px; }
+            .customer-hand-top { font-size: 10.5px; }
+            .money-chip { font-size: 11px; padding: 1px 6px; }
+            .pos-amounts { padding: 4px; gap: 3px; }
+            .amt-box { padding: 3px 2px; }
+            .amt-label { font-size: 9.5px; }
+            .amt-value { font-size: clamp(14px, 2.2dvh, 17px); }
+            .amt-box.change .amt-value { font-size: clamp(15px, 2.4dvh, 19px); }
+            .counter-visual { gap: 5px; }
+            .visual-card { min-height: clamp(40px, 6.5dvh, 58px); padding: 3px; font-size: 10.5px; }
+            .visual-icon { font-size: clamp(13px, 2dvh, 18px); margin-bottom: 0; }
+            .steps-section { flex: none; padding: 5px; gap: 4px; }
+            .section-title { font-size: 11px; }
+            .steps-grid { gap: 5px; }
+            .step-btn { padding: clamp(4px, 1dvh, 9px) 4px; font-size: clamp(11px, 1.7dvh, 12.5px); gap: 1px; border-radius: 10px; }
+            .step-num { font-size: 9.5px; padding: 0 5px; }
+            .feedback-box { min-height: clamp(22px, 3.6dvh, 28px); font-size: 11px; padding: 2px 5px; }
+            .footer-actions { flex: none; gap: 5px; }
+            .sos-btn { padding: clamp(7px, 1.4dvh, 11px) 0; font-size: clamp(13px, 2dvh, 15px); border-radius: 12px; }
+            .btn-sub { padding: clamp(5px, 1.1dvh, 8px) 0; font-size: 12.5px; }
+            /* 鍵盤改底部 overlay，打開也不撐長頁面 */
+            .keypad-drawer.open {
+                position: fixed;
+                left: 8px; right: 8px;
+                bottom: calc(8px + env(safe-area-inset-bottom));
+                z-index: 900;
+                max-height: 54dvh;
+                box-shadow: 0 -6px 24px rgba(0,0,0,0.28);
+                padding: 6px; gap: 4px;
+            }
+            .keypad-header { font-size: 11px; }
+            .keypad-grid { gap: 4px; }
+            .key-btn { padding: clamp(6px, 1.5dvh, 9px) 0; font-size: 15px; }
+        }
+        /* 矮螢幕再壓縮一點，確保 667px 高也一屏 */
+        @media (max-width: 767px) and (max-height: 700px) {
+            .queue-lane { min-height: 28px; }
+            .walker { font-size: 14px; }
+            .walker-tag { display: none; }
+            .visual-card { min-height: 36px; }
+            .visual-icon { display: none; }
+            .pos-items { line-height: 1.25; }
+            .feedback-box { min-height: 20px; }
+        }
     </style>
 </head>
 <body>
@@ -510,7 +579,7 @@
 <div class="app-card">
     <div class="header">
         <div class="top-bar">
-            <div class="title">🏪 惠心的全家收銀防呆 v2.5</div>
+            <div class="title">🏪 惠心的全家收銀防呆 v2.6</div>
             <div class="mode-group">
                 <button class="mode-btn" id="btn-gentle" onclick="setMode('gentle')">溫和模式</button>
                 <button class="mode-btn active" id="btn-challenge" onclick="setMode('challenge')">挑戰模式</button>
@@ -624,7 +693,7 @@
 </div>
 
 <script>
-    // ===== POS 音效引擎 v2.5 =====
+    // ===== POS 音效引擎 v2.6 =====
     // 全部合成音效走 masterGain -> compressor -> 喇叭，避免爆音、音量一致。
     // AudioContext 延遲到第一次點擊/按鍵才建立並 resume，符合手機瀏覽器規定。
     let audioCtx = null;
@@ -639,11 +708,9 @@
     let drawerDecodeStarted = false;
 
     // 呼叫姊姊語音 MP3（與本 HTML 同資料夾）；手機 speechSynthesis 常沒聲音，改以音檔為主
-    const sisterAudio = new Audio('./sister.mp3');
+    const sisterAudio = new Audio('./sister.mp3?v=2.6');
     sisterAudio.preload = 'auto';
     sisterAudio.volume = 1.0;
-    let sisterBuffer = null;
-    let sisterDecodeStarted = false;
 
     function ensureAudio() {
         if (!audioCtx) {
@@ -661,14 +728,13 @@
             masterGain.connect(compressor);
             compressor.connect(audioCtx.destination);
             preloadDrawerSound();
-            preloadSisterSound();
         }
-        if (audioCtx.state === 'suspended') audioCtx.resume();
+        if (audioCtx.state === 'suspended') { const rp = audioCtx.resume(); if (rp && rp.catch) rp.catch(() => {}); }
         return audioCtx;
     }
 
     // 第一次觸碰就解鎖音訊並預載抽屜聲，之後每個操作都即時出聲
-    ['pointerdown', 'touchstart', 'keydown'].forEach(evt =>
+    ['pointerdown', 'touchstart', 'click', 'keydown'].forEach(evt =>
         window.addEventListener(evt, () => ensureAudio(), { passive: true }));
 
     function preloadDrawerSound() {
@@ -680,16 +746,6 @@
             .then(buf => audioCtx.decodeAudioData(buf))
             .then(decoded => { drawerBuffer = decoded; })
             .catch(() => { drawerBuffer = null; });
-    }
-
-    function preloadSisterSound() {
-        if (sisterDecodeStarted || !audioCtx) return;
-        sisterDecodeStarted = true;
-        fetch('./sister.mp3')
-            .then(r => { if (!r.ok) throw new Error('mp3 fetch failed'); return r.arrayBuffer(); })
-            .then(buf => audioCtx.decodeAudioData(buf))
-            .then(decoded => { sisterBuffer = decoded; })
-            .catch(() => { sisterBuffer = null; });
     }
 
     function getNoiseBuffer() {
@@ -844,22 +900,16 @@
         toneAt(1760, 0.16, { type: 'sine', volume: 0.16, delay: 0.67 });
     }
 
-    // 呼叫姊姊：優先播 sister.mp3（夠大聲、每支手機都一樣），
-    // 失敗才退回 speechSynthesis，再失敗用響亮雙聲提示
+    // 呼叫姊姊：直接用 HTMLAudioElement 在點擊事件裡同步 play()，
+    // 不走 Web Audio buffer（手機上 fetch/decode 或 audioCtx suspended 會無聲）。
+    // 失敗才退回 speechSynthesis，再失敗用響亮提示音。
     function speakSupportPhrase() {
-        ensureAudio();
-        if (sisterBuffer) {
-            const src = audioCtx.createBufferSource();
-            src.buffer = sisterBuffer;
-            const gain = audioCtx.createGain();
-            gain.gain.value = 1.0;
-            src.connect(gain);
-            gain.connect(masterGain);
-            src.start();
-            return;
-        }
+        ensureAudio(); // 同步 resume 其他音效的 audioCtx
+        if (navigator.vibrate) { try { navigator.vibrate([120, 60, 120]); } catch (_) {} }
         try {
+            sisterAudio.pause();
             sisterAudio.currentTime = 0;
+            sisterAudio.volume = 1.0;
             const playPromise = sisterAudio.play();
             if (playPromise && typeof playPromise.catch === 'function') {
                 playPromise.catch(() => speakSupportFallback());
