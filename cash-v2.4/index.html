@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.23.0/umd/index.min.js"></script>
-    <title>惠心的全家收銀防呆練習 v4.3</title>
+    <title>惠心的全家收銀防呆練習 v4.4</title>
     <style>
         * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
 
@@ -580,7 +580,7 @@
         .scan-video-wrap.show { display:block; }
         .scan-video-wrap video { width:100%; height:100%; object-fit:cover; display:block; background:#000; }
         .scan-frame { position:absolute; left:8%; right:8%; top:22%; bottom:22%; border:3px solid rgba(0,255,170,0.95); border-radius:12px; box-shadow:0 0 0 999px rgba(0,0,0,0.25); pointer-events:none; }
-        .scan-frame::after { content:'把條碼放在框框裡'; position:absolute; left:50%; bottom:-26px; transform:translateX(-50%); white-space:nowrap; color:#fff; font-size:12px; font-weight:900; text-shadow:0 1px 3px #000; }
+        .scan-frame::after { content:'把條碼放在中間紅框'; position:absolute; left:50%; bottom:-26px; transform:translateX(-50%); white-space:nowrap; color:#fff; font-size:12px; font-weight:900; text-shadow:0 1px 3px #000; }
         .scan-line { position:absolute; left:3%; right:3%; top:8%; height:3px; border-radius:999px; background:linear-gradient(90deg, rgba(255,0,0,0), #ff1744 12%, #ff5252 50%, #ff1744 88%, rgba(255,0,0,0)); box-shadow:0 0 6px 2px rgba(255,23,68,0.9), 0 0 18px 6px rgba(255,23,68,0.45); pointer-events:none; animation:scanLineMove 1.8s ease-in-out infinite alternate; }
         @keyframes scanLineMove { from { top:8%; } to { top:calc(92% - 3px); } }
         @media (prefers-reduced-motion: reduce) { .scan-line { animation:none; top:50%; } }
@@ -916,7 +916,7 @@
         <div class="scan-head"><span>📷 掃碼加商品</span><button class="scan-close" onclick="closeScanPanel()">✕ 關閉</button></div>
         <div class="scan-video-wrap" id="scan-video-wrap"><video id="scan-video" autoplay playsinline muted></video><div class="scan-frame"><div class="scan-line"></div></div><div class="scan-status" id="scan-status">相機啟動中…</div></div>
         <button class="scan-cam-btn" id="scan-cam-btn" onclick="startCameraScan()">📷 用相機掃條碼</button>
-        <div class="scan-hint" id="scan-hint">點下面的商品 = 掃一下，嗶一聲加入購物籃；也可以用相機掃商品條碼卡片。條碼要印出來，或用另一台手機／電腦螢幕顯示，距離約 15–25 公分，螢幕亮度調高，條碼橫放在紅線位置。</div>
+        <div class="scan-hint" id="scan-hint">點下面的商品 = 掃一下，嗶一聲加入購物籃；也可以用相機掃商品條碼卡片。條碼要印出來，或用另一台手機／電腦螢幕顯示，距離約 15–25 公分，螢幕亮度調高，條碼橫放在中間紅框、紅線位置，一次只掃一張。</div>
         <div class="product-grid" id="product-grid"></div>
         <div class="basket-box" id="basket-box"></div>
         <div class="scan-actions">
@@ -1040,7 +1040,7 @@
 <div class="app-card">
     <div class="header">
         <div class="top-bar">
-            <div class="title">🏪 惠心的全家收銀防呆 v4.3</div>
+            <div class="title">🏪 惠心的全家收銀防呆 v4.4</div>
             <div class="mode-group">
                 <button class="mode-btn active" id="btn-gentle" onclick="setMode('gentle')">溫和模式</button>
                 <button class="mode-btn" id="btn-challenge" onclick="setMode('challenge')">挑戰模式</button>
@@ -1512,6 +1512,8 @@
     let scanDetectorTimer = null;
     let lastScanCode = '';
     let lastScanAt = 0;
+    let pendingScanCode = ''; // v4.4 同一條碼連讀兩次才加入，避免閃到鄰居誤判
+    let pendingScanAt = 0;
     let scanStarting = false;
     let scanWatchdog = null;
     let zxingReader = null;
@@ -1897,6 +1899,7 @@
 
     function stopCameraScan() {
         scanSession++;
+        pendingScanCode = ''; pendingScanAt = 0;
         if (zxingControls) { try { zxingControls.stop(); } catch (_) {} zxingControls = null; }
         if (zxingReader) { try { zxingReader.reset(); } catch (_) {} zxingReader = null; }
         if (scanDetectorTimer) { clearInterval(scanDetectorTimer); scanDetectorTimer = null; }
@@ -1997,13 +2000,39 @@
         return hints ? new found.Reader(hints, 300) : new found.Reader();
     }
 
-    function onScannedRaw(raw) {
+    // v4.4 只認中間紅框：條碼中心點要在畫面中央區，邊邊的鄰居條碼直接忽略
+    function isInScanROI(points, frameW, frameH) {
+        if (!points || !points.length || !frameW || !frameH) return true; // 沒有座標時不擋，靠連讀兩次把關
+        let sx = 0, sy = 0, n = 0;
+        for (const pt of points) {
+            const x = typeof pt.getX === 'function' ? pt.getX() : pt.x;
+            const y = typeof pt.getY === 'function' ? pt.getY() : pt.y;
+            if (Number.isFinite(x) && Number.isFinite(y)) { sx += x; sy += y; n++; }
+        }
+        if (!n) return true;
+        const cx = (sx / n) / frameW, cy = (sy / n) / frameH;
+        return cx >= 0.12 && cx <= 0.88 && cy >= 0.20 && cy <= 0.80;
+    }
+
+    function onScannedRaw(raw, points, frameW, frameH) {
         const code = String(raw || '').trim();
         if (!code) return;
+        if (!isInScanROI(points, frameW, frameH)) {
+            setScanStatus('把條碼放在中間紅框，一次只掃一張喔');
+            return;
+        }
         const now = Date.now();
-        if (code === lastScanCode && now - lastScanAt < 2000) return;
-        lastScanCode = code; lastScanAt = now;
-        handleScannedCode(code);
+        if (code === lastScanCode && now - lastScanAt < 2000) return; // 剛加入的冷卻，避免重複加
+        // v4.4 連讀兩次確認：第一次先記下，1.5 秒內再讀到同一個才加入
+        if (code === pendingScanCode && now - pendingScanAt < 1500) {
+            pendingScanCode = ''; pendingScanAt = 0;
+            lastScanCode = code; lastScanAt = now;
+            handleScannedCode(code);
+            return;
+        }
+        pendingScanCode = code; pendingScanAt = now;
+        const item = itemByCode[code];
+        setScanStatus(item ? ('看到「' + item.name + '」，保持一下確認…') : '看到條碼，保持一下確認…');
     }
 
     function armScanWatchdog(video, hint, btn, wrap) {
@@ -2034,7 +2063,11 @@
         ];
         function onZXingResult(result, err) {
             if (session !== scanSession) return;
-            if (result) onScannedRaw(typeof result.getText === 'function' ? result.getText() : result.text);
+            if (result) {
+                let pts = null;
+                try { pts = typeof result.getResultPoints === 'function' ? result.getResultPoints() : null; } catch (_) {}
+                onScannedRaw(typeof result.getText === 'function' ? result.getText() : result.text, pts, video.videoWidth, video.videoHeight);
+            }
             // NotFound/Checksum/Format 是掃描中正常錯誤，忽略不提示
         }
         let lastErr = null;
@@ -2091,7 +2124,14 @@
             if (!scanStream || !video.videoWidth) return;
             try {
                 const codes = await detector.detect(video);
-                for (const code of codes) onScannedRaw(code.rawValue);
+                for (const code of codes) {
+                    let pts = code.cornerPoints || null;
+                    if (!pts && code.boundingBox) {
+                        const b = code.boundingBox;
+                        pts = [{ x: b.x + b.width / 2, y: b.y + b.height / 2 }];
+                    }
+                    onScannedRaw(code.rawValue, pts, video.videoWidth, video.videoHeight);
+                }
             } catch (_) {}
         }, 350);
         return true;
@@ -2154,8 +2194,8 @@
                 return;
             }
             if (btn) btn.innerText = '📷 相機掃描中…對準商品條碼';
-            setScanStatus('✅ 相機已開啟，把條碼對準框框');
-            hint.innerText = '相機已開啟，條碼印出來或用另一台手機／電腦螢幕顯示，距離約 15–25 公分、亮度調高，條碼橫放在紅線位置，掃到會嗶一聲自動加入。';
+            setScanStatus('✅ 相機已開啟，把條碼放在中間紅框');
+            hint.innerText = '相機已開啟，條碼印出來或用另一台手機／電腦螢幕顯示，距離約 15–25 公分、亮度調高，條碼橫放在中間紅框、紅線位置，一次只掃一張、其他卡片移開，掃到會嗶一聲自動加入。';
             armScanWatchdog(video, hint, btn, wrap);
         } catch (err) {
             scanStarting = false;
