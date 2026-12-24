@@ -1,0 +1,2770 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.23.0/umd/index.min.js"></script>
+    <title>收銀練習小幫手 v4.4</title>
+    <style>
+        * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+
+        html, body {
+            height: 100%;
+            height: 100dvh;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            overscroll-behavior: none;
+            background: linear-gradient(135deg, #0077b6 0%, #00a0e9 50%, #009845 100%);
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+        }
+
+        .app-card {
+            width: 100%;
+            max-width: 440px;
+            height: 100vh;
+            height: 100dvh;
+            overflow: hidden;
+            background: #f5f9fc;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 8px 10px calc(12px + env(safe-area-inset-bottom));
+            box-shadow: 0 12px 32px rgba(0,0,0,0.22);
+            border-top: 5px solid #009845;
+            gap: 6px;
+        }
+
+        @media (min-width: 768px) {
+            html, body { height: auto; overflow: auto; }
+            body { min-height: 100dvh; align-items: center; padding: 18px; }
+            .app-card {
+                max-width: 880px;
+                height: auto;
+                min-height: auto;
+                overflow: visible;
+                border-radius: 18px;
+                padding: 16px 20px;
+            }
+            .main-grid {
+                display: grid;
+                grid-template-columns: 1.05fr 1fr;
+                gap: 14px;
+                align-items: start;
+            }
+        }
+
+        .main-grid {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            flex: 1;
+        }
+
+        .header {
+            background: #ffffff;
+            border-radius: 12px;
+            padding: 6px 10px;
+            border: 1.5px solid #d0e4f2;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+        .top-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 6px;
+        }
+        .title {
+            color: #0077b6;
+            font-size: 15px;
+            font-weight: 900;
+            margin: 0;
+        }
+        .mode-group { display: flex; gap: 4px; }
+        .mode-btn {
+            border: 1.5px solid #90caf9;
+            background: #e3f2fd;
+            color: #01579b;
+            border-radius: 999px;
+            padding: 2px 8px;
+            font-size: 11px;
+            font-weight: 800;
+            cursor: pointer;
+        }
+        .mode-btn.active {
+            background: #009845;
+            border-color: #009845;
+            color: #fff;
+        }
+        .status-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 12px;
+            font-weight: 800;
+            color: #37474f;
+        }
+        .score-val { color: #009845; font-size: 14px; font-weight: 900; }
+
+        .queue-lane {
+            background: #eef6fc;
+            border: 1.5px dashed #90caf9;
+            border-radius: 10px;
+            padding: 4px 8px;
+            min-height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+            transition: all 0.25s ease;
+        }
+        .queue-lane.busy {
+            background: #fff3e0;
+            border: 2px solid #ff9800;
+        }
+        .queue-walkers {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            overflow: hidden;
+        }
+        .walker {
+            display: inline-flex;
+            flex-direction: column;
+            align-items: center;
+            font-size: 20px;
+            line-height: 1;
+            animation: walkIn 0.45s ease-out;
+        }
+        .walker.alert { animation: walkBounce 0.9s ease-in-out infinite; }
+        .walker-tag {
+            font-size: 9px;
+            font-weight: 900;
+            color: #455a64;
+            margin-top: 1px;
+        }
+        @keyframes walkIn {
+            0% { transform: translateX(32px) scale(0.85); opacity: 0; }
+            100% { transform: translateX(0) scale(1); opacity: 1; }
+        }
+        @keyframes walkBounce {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-3px); }
+        }
+        .queue-status-text {
+            font-size: 11px;
+            font-weight: 900;
+            color: #0277bd;
+            white-space: nowrap;
+        }
+        .queue-lane.busy .queue-status-text { color: #e65100; }
+        /* v3.8 挑戰模式排隊警示：3 人橘、4 人紅、5 人整面邊框紅閃（溫和模式不套用） */
+        .queue-lane.warn-orange {
+            background: #fff3e0;
+            border: 2px solid #ff9800;
+        }
+        .queue-lane.warn-orange .queue-status-text { color: #e65100; }
+        .queue-lane.warn-red {
+            background: #ffebee;
+            border: 2.5px solid #d32f2f;
+        }
+        .queue-lane.warn-red .queue-status-text { color: #b71c1c; }
+        .queue-lane.warn-alarm {
+            background: #ffcdd2;
+            border: 3px solid #b71c1c;
+        }
+        .queue-lane.warn-alarm .queue-status-text { color: #7f0000; }
+        .app-card.queue-alarm {
+            animation: queueAlarmFrame 0.8s ease-in-out infinite;
+        }
+        @keyframes queueAlarmFrame {
+            0%, 100% { box-shadow: inset 0 0 0 3px rgba(211,47,47,0.25), 0 12px 32px rgba(0,0,0,0.22); }
+            50% { box-shadow: inset 0 0 0 9px rgba(211,47,47,0.95), inset 0 0 28px rgba(211,47,47,0.35), 0 12px 32px rgba(0,0,0,0.22); }
+        }
+
+        .pos-panel {
+            background: #ffffff;
+            border: 2.5px solid #00a0e9;
+            border-radius: 12px;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+        .pos-topbar {
+            background: linear-gradient(90deg, #00a0e9 0%, #009845 100%);
+            color: #fff;
+            font-size: 11px;
+            font-weight: 800;
+            padding: 4px 10px;
+            display: flex;
+            justify-content: space-between;
+        }
+        .pos-items {
+            padding: 5px 10px;
+            background: #f9fcff;
+            border-bottom: 1.5px dashed #cfd8dc;
+            font-size: 11px;
+            color: #455a64;
+        }
+        .pos-items { height: 92px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+        .pos-item-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            margin: 2px 0;
+            padding: 3px 5px;
+            border-radius: 7px;
+            cursor: pointer;
+            font-weight: 800;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .pos-item-row .count-check { font-size: 15px; line-height: 1; }
+        .pos-item-row.counted { background: #e8f5e9; color: #1b5e20; }
+        #pos-count { background: rgba(255,255,255,0.22); border-radius: 999px; padding: 1px 8px; font-size: 12px; }
+        .customer-hand {
+            background: #e8f5e9;
+            border-bottom: 1px solid #c8e6c9;
+            padding: 6px 8px;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        .customer-hand-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 11px;
+            font-weight: 900;
+            color: #1b5e20;
+        }
+        .money-chips {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 4px;
+        }
+        .money-chip {
+            border-radius: 8px;
+            padding: 2px 7px;
+            font-size: 11.5px;
+            font-weight: 900;
+            border: 1.5px solid;
+        }
+        .money-chip.bill {
+            background: #e3f2fd;
+            color: #0d47a1;
+            border-color: #64b5f6;
+        }
+        .money-chip.coin {
+            background: #fff8e1;
+            color: #8d6e63;
+            border-color: #ffb300;
+        }
+
+        .pos-amounts {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 4px;
+            padding: 6px;
+            background: #ffffff;
+        }
+        .amt-box {
+            background: #f1f8fe;
+            border-radius: 8px;
+            padding: 5px 4px;
+            text-align: center;
+            border: 1px solid #bbdefb;
+        }
+        .amt-box.paid-input-box {
+            background: #e8f5e9;
+            border: 2px solid #009845;
+            cursor: pointer;
+        }
+        .amt-box.change {
+            background: #fff8e1;
+            border: 2px solid #ffb300;
+        }
+        .amt-label {
+            font-size: 10px;
+            font-weight: 700;
+            color: #546e7a;
+        }
+        .amt-value {
+            font-size: 17px;
+            font-weight: 900;
+            color: #0d47a1;
+            line-height: 1.2;
+        }
+        .amt-box.paid-input-box .amt-value { color: #1b5e20; }
+        .amt-box.change .amt-value { color: #e65100; font-size: 19px; }
+
+        .keypad-drawer {
+            background: #eef3f7;
+            border: 2px solid #009845;
+            border-radius: 12px;
+            padding: 7px;
+            display: none;
+            flex-direction: column;
+            gap: 5px;
+        }
+        .keypad-drawer.open { display: flex; }
+        .keypad-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 11.5px;
+            font-weight: 800;
+            color: #1b5e20;
+        }
+        .keypad-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 5px;
+        }
+        .key-btn {
+            border: 1.5px solid #cfd8dc;
+            background: #ffffff;
+            color: #263238;
+            border-radius: 9px;
+            padding: 9px 0;
+            font-size: 16px;
+            font-weight: 900;
+            cursor: pointer;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .key-btn:active { transform: scale(0.96); background: #e3f2fd; }
+        .key-btn.clear { background: #ffebee; color: #c62828; border-color: #ef9a9a; font-size: 13px; }
+        .key-btn.ok { background: #009845; color: #ffffff; border-color: #007b36; font-size: 13px; }
+
+        .counter-visual {
+            display: grid;
+            grid-template-columns: 1fr 1.25fr;
+            gap: 6px;
+        }
+        .visual-card {
+            background: #ffffff;
+            border: 1.5px solid #cfd8dc;
+            border-radius: 10px;
+            padding: 6px;
+            text-align: center;
+            font-size: 11px;
+            font-weight: 800;
+            color: #37474f;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            min-height: 58px;
+            transition: all 0.25s ease;
+        }
+        .visual-card.done {
+            background: #e8f5e9;
+            border-color: #009845;
+            color: #1b5e20;
+        }
+        .visual-card.drawer-open {
+            background: #fff8e1;
+            border-color: #ffb300;
+            color: #e65100;
+        }
+        .visual-icon { font-size: 18px; margin-bottom: 2px; }
+
+        .steps-section {
+            background: #ffffff;
+            border-radius: 12px;
+            padding: 7px;
+            border: 1.5px solid #cfd8dc;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+        .section-title {
+            font-size: 16px;
+            line-height: 1.3;
+            font-weight: 900;
+            color: #01579b;
+            text-align: center;
+            background: #e1f5fe;
+            border: 2px solid #81d4fa;
+            border-radius: 10px;
+            padding: 6px 8px;
+        }
+        .steps-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            grid-auto-rows: 1fr;
+            gap: 6px;
+        }
+        .step-btn-wide { grid-column: span 2; flex-direction: row !important; gap: 8px !important; }
+        .step-btn {
+            border: 2px solid #b0bec5;
+            background: #f8fafc;
+            color: #37474f;
+            border-radius: 12px;
+            padding: 9px 6px;
+            font-size: 12.5px;
+            font-weight: 800;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 2px;
+            transition: all 0.15s ease;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .step-btn { opacity: 0.52; filter: saturate(0.65); }
+        .step-btn.next-hint {
+            opacity: 1;
+            filter: none;
+            border: 3px solid #0288d1;
+            background: #e1f5fe;
+            color: #01579b;
+            font-size: 14px;
+            box-shadow: 0 0 0 3px rgba(2,136,209,0.22), 0 4px 12px rgba(2,136,209,0.22);
+            animation: stepPulse 1.25s ease-in-out infinite;
+            z-index: 1;
+        }
+        .step-btn.completed {
+            opacity: 0.88;
+            filter: none;
+            border-color: #009845;
+            background: #e8f5e9;
+            color: #1b5e20;
+        }
+        @keyframes stepPulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.035); }
+        }
+        @media (prefers-reduced-motion: reduce) { .step-btn.next-hint { animation: none; } }
+        .step-btn.shake {
+            animation: shake 0.35s;
+            border-color: #e53935;
+            background: #ffebee;
+        }
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            75% { transform: translateX(5px); }
+        }
+        .step-num {
+            font-size: 10px;
+            font-weight: 900;
+            padding: 1px 6px;
+            border-radius: 8px;
+            background: #eceff1;
+            color: #455a64;
+        }
+        .step-btn.completed .step-num { background: #009845; color: #fff; }
+
+        .feedback-box {
+            min-height: 28px;
+            font-size: 12px;
+            font-weight: 800;
+            text-align: center;
+            padding: 3px 6px;
+            border-radius: 8px;
+            background: #f5f9fc;
+            color: #37474f;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .feedback-box.ok { background: #e8f5e9; color: #007e33; }
+        .feedback-box.warn { background: #ffebee; color: #c62828; }
+        .feedback-box.help { background: #fff3e0; color: #e65100; }
+
+        .footer-actions {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .sos-btn {
+            width: 100%;
+            background: linear-gradient(180deg, #ff7043 0%, #e64a19 100%);
+            color: #ffffff;
+            border: none;
+            border-radius: 14px;
+            padding: 11px 6px;
+            font-size: clamp(13px, 4vw, 15px);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            font-weight: 900;
+            cursor: pointer;
+            box-shadow: 0 4px 10px rgba(230,74,25,0.3);
+            -webkit-tap-highlight-color: transparent;
+        }
+        .sos-btn:active { transform: scale(0.97); }
+        .sos-btn.pulse-sos {
+            animation: sosGlow 1.1s ease-in-out infinite;
+            box-shadow: 0 0 0 4px rgba(255, 112, 67, 0.35);
+        }
+        @keyframes sosGlow {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.02); }
+        }
+        /* v4.1 卡住時的輕提示脈動（溫和模式也輕，不警報） */
+        .sos-btn.hint-pulse {
+            animation: sosHintGlow 1.8s ease-in-out infinite;
+            box-shadow: 0 0 0 3px rgba(255, 167, 38, 0.45);
+        }
+        @keyframes sosHintGlow {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.01); }
+        }
+        .sub-btn-row { display: flex; gap: 6px; }
+        .btn-sub {
+            flex: 1;
+            border: none;
+            border-radius: 12px;
+            padding: 8px 0;
+            font-size: 13px;
+            font-weight: 800;
+            cursor: pointer;
+        }
+        .btn-next { background: #009845; color: #fff; }
+        .btn-reset { background: #90a4ae; color: #fff; flex: 0.45; }
+
+        .overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0, 77, 64, 0.45);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            backdrop-filter: blur(2px);
+        }
+        .overlay.show { display: flex; }
+        .modal {
+            background: #fff;
+            border: 3px solid #00a0e9;
+            border-radius: 20px;
+            padding: 20px;
+            width: 85%;
+            max-width: 320px;
+            text-align: center;
+            box-shadow: 0 12px 30px rgba(0,0,0,0.25);
+        }
+        .modal-emoji { font-size: 42px; }
+        .modal-title { font-size: 20px; font-weight: 900; color: #009845; margin: 6px 0; }
+        .modal-text { font-size: 14px; font-weight: 700; color: #37474f; margin-bottom: 14px; white-space: pre-line; }
+        .modal-btn {
+            width: 100%;
+            background: #00a0e9;
+            color: #fff;
+            border: none;
+            border-radius: 12px;
+            padding: 10px 0;
+            font-size: 15px;
+            font-weight: 800;
+            cursor: pointer;
+        }
+
+        .btn-scan { background: #0077b6; color: #fff; }
+        .scan-overlay { z-index: 1100; }
+        .scan-panel {
+            background: #fff; border: 3px solid #009845; border-radius: 18px;
+            width: 94%; max-width: 520px; max-height: 92dvh; overflow-y: auto;
+            padding: 12px; box-shadow: 0 12px 30px rgba(0,0,0,0.25);
+            display: flex; flex-direction: column; gap: 8px;
+        }
+        .scan-head { display:flex; justify-content:space-between; align-items:center; font-weight:900; color:#00695c; font-size:16px; }
+        .scan-close { border:none; background:#eceff1; border-radius:10px; padding:6px 12px; font-weight:800; cursor:pointer; }
+        .scan-video-wrap { display:none; position:relative; border-radius:12px; overflow:hidden; background:#000; height:34dvh; min-height:220px; max-height:320px; flex:none; }
+        .scan-video-wrap.show { display:block; }
+        .scan-video-wrap video { width:100%; height:100%; object-fit:cover; display:block; background:#000; }
+        .scan-frame { position:absolute; left:8%; right:8%; top:22%; bottom:22%; border:3px solid rgba(0,255,170,0.95); border-radius:12px; box-shadow:0 0 0 999px rgba(0,0,0,0.25); pointer-events:none; }
+        .scan-frame::after { content:'把條碼放在中間紅框'; position:absolute; left:50%; bottom:-26px; transform:translateX(-50%); white-space:nowrap; color:#fff; font-size:12px; font-weight:900; text-shadow:0 1px 3px #000; }
+        .scan-line { position:absolute; left:3%; right:3%; top:8%; height:3px; border-radius:999px; background:linear-gradient(90deg, rgba(255,0,0,0), #ff1744 12%, #ff5252 50%, #ff1744 88%, rgba(255,0,0,0)); box-shadow:0 0 6px 2px rgba(255,23,68,0.9), 0 0 18px 6px rgba(255,23,68,0.45); pointer-events:none; animation:scanLineMove 1.8s ease-in-out infinite alternate; }
+        @keyframes scanLineMove { from { top:8%; } to { top:calc(92% - 3px); } }
+        @media (prefers-reduced-motion: reduce) { .scan-line { animation:none; top:50%; } }
+        .scan-status { position:absolute; left:8px; right:8px; top:8px; text-align:center; color:#fff; font-size:13px; font-weight:900; text-shadow:0 1px 4px #000; pointer-events:none; }
+        .scan-hint { font-size:12px; font-weight:700; color:#455a64; text-align:center; }
+        .scan-cam-btn { border:none; border-radius:12px; padding:10px 0; background:#00a0e9; color:#fff; font-size:14px; font-weight:900; cursor:pointer; }
+        .product-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; }
+        .product-btn { border:2px solid #b2dfdb; background:#f1f8f7; border-radius:12px; padding:7px 2px; cursor:pointer; font-weight:800; color:#37474f; font-size:12.5px; line-height:1.3; -webkit-tap-highlight-color:transparent; }
+        .product-btn:active { background:#c8e6c9; transform:scale(0.96); }
+        .product-btn .p-price { display:block; color:#009845; font-size:12px; }
+        .basket-box { background:#f5f9fc; border-radius:12px; padding:8px 10px; font-size:13px; font-weight:700; color:#37474f; max-height:132px; overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; flex:none; }
+        .basket-row { display:flex; justify-content:space-between; line-height:1.5; }
+        .basket-total { display:flex; justify-content:space-between; border-top:2px dashed #b0bec5; margin-top:4px; padding-top:4px; font-weight:900; color:#00695c; }
+        .scan-actions { display:flex; gap:6px; }
+        .scan-actions button { flex:1; border:none; border-radius:12px; padding:10px 0; font-size:14px; font-weight:900; cursor:pointer; }
+        .btn-remove-last { background:#ffb74d; color:#4e342e; }
+        /* ===== v3.5 陪數輔助（卡住時才出現） ===== */
+        .count-help-overlay { z-index: 1200; }
+        .count-help-panel { background:#fff; border:3px solid #00a0e9; border-radius:18px; width:94%; max-width:520px; max-height:92dvh; overflow-y:auto; padding:12px; box-shadow:0 12px 30px rgba(0,0,0,0.25); display:flex; flex-direction:column; gap:8px; }
+        .count-help-head { display:flex; justify-content:space-between; align-items:center; font-weight:900; color:#00695c; font-size:17px; }
+        .count-help-tip { font-size:14px; font-weight:800; color:#37474f; text-align:center; line-height:1.5; background:#e1f5fe; border-radius:12px; padding:8px; }
+        /* v3.7 教我數上方固定顯示客人遞出的錢，逐張逐顆打勾 */
+        .customer-money-box { position:sticky; top:-12px; z-index:2; background:#fff8e1; border:2px solid #ffca28; border-radius:12px; padding:8px; display:flex; flex-direction:column; gap:6px; }
+        .customer-money-title { font-size:14px; font-weight:900; color:#5d4037; text-align:center; line-height:1.4; }
+        .customer-money-pieces { display:flex; flex-wrap:wrap; gap:6px; justify-content:center; }
+        .customer-money-piece { position:relative; border-radius:10px; padding:6px 10px; font-size:16px; font-weight:900; border:2px solid; transition:opacity .2s; }
+        .customer-money-piece.bill { background:#e3f2fd; color:#0d47a1; border-color:#64b5f6; }
+        .customer-money-piece.coin { background:#fff3e0; color:#6d4c41; border-color:#ffb300; }
+        .customer-money-piece.checked { opacity:0.38; }
+        .customer-money-piece.checked::after { content:'✓'; position:absolute; right:-6px; top:-10px; width:20px; height:20px; border-radius:50%; background:#009845; color:#fff; font-size:14px; line-height:20px; text-align:center; }
+        .customer-money-remaining { font-size:13px; font-weight:900; color:#00695c; text-align:center; line-height:1.4; }
+        .denom-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:7px; }
+        .denom-btn { border:2px solid #90caf9; background:#f1f8ff; border-radius:14px; padding:12px 2px; font-size:17px; font-weight:900; color:#37474f; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+        .denom-btn:active { background:#c8e6c9; transform:scale(0.96); }
+        .denom-btn .denom-icon { display:block; font-size:20px; }
+        .count-total { text-align:center; font-size:22px; font-weight:900; color:#0077b6; background:#f5f9fc; border-radius:12px; padding:8px; }
+        .count-history { min-height:24px; text-align:center; font-size:14px; font-weight:800; color:#455a64; line-height:1.5; word-break:break-all; }
+        .count-help-msg { min-height:26px; text-align:center; font-size:14px; font-weight:900; color:#e65100; line-height:1.45; }
+        .count-actions { display:flex; gap:7px; }
+        .count-actions button { flex:1; border:none; border-radius:12px; padding:12px 0; font-size:15px; font-weight:900; cursor:pointer; }
+        .btn-count-undo { background:#ffb74d; color:#4e342e; }
+        .btn-count-clear { background:#eceff1; color:#37474f; }
+        .btn-count-done { background:#009845; color:#fff; flex:1.4 !important; }
+        .teach-btn { border:none; background:#fff3e0; color:#e65100; border-radius:999px; padding:3px 10px; font-size:12px; font-weight:900; cursor:pointer; white-space:nowrap; }
+        .btn-scan-done { background:#009845; color:#fff; }
+        @media (max-width: 767px) {
+            .product-grid { grid-template-columns:repeat(4,1fr); gap:5px; }
+            .product-btn { font-size:11.5px; padding:6px 1px; }
+            .scan-panel { padding:10px; gap:6px; }
+        }
+
+        /* ===== 手機一整面式 v2.6：一屏全顯示、不用捲動 ===== */
+        @media (max-width: 767px) {
+            .app-card {
+                gap: clamp(3px, 0.7dvh, 6px);
+                padding: clamp(4px, 0.8dvh, 8px) 8px calc(clamp(4px, 0.8dvh, 8px) + env(safe-area-inset-bottom));
+                border-top-width: 4px;
+            }
+            .header { flex: none; padding: 4px 8px; gap: 3px; border-radius: 10px; }
+            .title { font-size: clamp(12px, 1.9dvh, 15px); white-space: nowrap; }
+            .mode-btn { font-size: 10px; padding: 2px 6px; white-space: nowrap; }
+            .status-row { font-size: 11px; }
+            .score-val { font-size: 13px; }
+            .queue-lane { min-height: clamp(30px, 5dvh, 40px); padding: 2px 7px; }
+            .walker { font-size: clamp(15px, 2.4dvh, 20px); }
+            .queue-status-text { font-size: 10.5px; }
+            .main-grid { flex: 1 1 auto; min-height: 0; gap: clamp(3px, 0.7dvh, 6px); }
+            .main-grid > div:first-child { gap: clamp(3px, 0.7dvh, 6px) !important; flex: none; }
+            .pos-topbar { font-size: 10px; padding: 3px 8px; }
+            .pos-items { padding: 3px 8px; font-size: 10.5px; }
+            .pos-item-row { margin: 0; line-height: 1.35; }
+            .customer-hand { padding: 4px 7px; gap: 3px; }
+            .customer-hand-top { font-size: 10.5px; }
+            .money-chip { font-size: 11px; padding: 1px 6px; }
+            .pos-amounts { padding: 4px; gap: 3px; }
+            .amt-box { padding: 3px 2px; }
+            .amt-label { font-size: 9.5px; }
+            .amt-value { font-size: clamp(14px, 2.2dvh, 17px); }
+            .amt-box.change .amt-value { font-size: clamp(15px, 2.4dvh, 19px); }
+            .counter-visual { gap: 5px; }
+            .visual-card { min-height: clamp(40px, 6.5dvh, 58px); padding: 3px; font-size: 10.5px; }
+            .visual-icon { font-size: clamp(13px, 2dvh, 18px); margin-bottom: 0; }
+            .steps-section { flex: none; padding: 5px; gap: 4px; }
+            .section-title { font-size: 11px; }
+            .steps-grid { gap: 5px; }
+            .step-btn { padding: clamp(4px, 1dvh, 9px) 4px; font-size: clamp(11px, 1.7dvh, 12.5px); gap: 1px; border-radius: 10px; }
+            .step-num { font-size: 9.5px; padding: 0 5px; }
+            .feedback-box { min-height: clamp(22px, 3.6dvh, 28px); font-size: 11px; padding: 2px 5px; }
+            .footer-actions { flex: none; gap: 5px; }
+            .sos-btn { padding: clamp(7px, 1.4dvh, 11px) 0; font-size: clamp(13px, 2dvh, 15px); border-radius: 12px; }
+            .btn-sub { padding: clamp(5px, 1.1dvh, 8px) 0; font-size: 12.5px; }
+            /* 鍵盤改底部 overlay，打開也不撐長頁面 */
+            .keypad-drawer.open {
+                position: fixed;
+                left: 8px; right: 8px;
+                bottom: calc(8px + env(safe-area-inset-bottom));
+                z-index: 900;
+                max-height: 54dvh;
+                box-shadow: 0 -6px 24px rgba(0,0,0,0.28);
+                padding: 6px; gap: 4px;
+            }
+            .keypad-header { font-size: 11px; }
+            .keypad-grid { gap: 4px; }
+            .key-btn { padding: clamp(6px, 1.5dvh, 9px) 0; font-size: 15px; }
+        }
+        /* 矮螢幕再壓縮一點，確保 667px 高也一屏 */
+        @media (max-width: 767px) and (max-height: 700px) {
+            .queue-lane { min-height: 28px; }
+            .walker { font-size: 14px; }
+            .walker-tag { display: none; }
+            .visual-card { min-height: 36px; }
+            .visual-icon { display: none; }
+            .pos-items { line-height: 1.25; }
+            .feedback-box { min-height: 20px; }
+        }
+        /* ===== v3.2 修 LINE 矮視窗重疊：SOS 回正常排版流、全部區塊可收縮 ===== */
+        @media (max-width: 767px) {
+            .app-card { justify-content: flex-start; }
+            .main-grid { flex: 1 1 auto; min-height: 0; overflow: hidden; }
+            .main-grid > div:first-child { flex: 0 1 auto; min-height: 0; }
+            .steps-section { flex: 1 1 auto; min-height: 0; overflow: hidden; }
+            .steps-grid { flex: 1 1 auto; min-height: 0; }
+            .step-btn { min-height: 0; overflow: hidden; }
+            .feedback-box { flex: none; overflow: hidden; line-height: 1.25; }
+            .footer-actions { flex: none; position: static; }
+            .sos-btn { position: static; flex: none; }
+        }
+        @media (max-width: 767px) and (max-height: 780px) {
+            .header { padding: 3px 7px; gap: 2px; }
+            .title { font-size: 13px; }
+            .status-row { font-size: 10.5px; line-height: 1.2; }
+            .queue-lane { min-height: 26px; padding: 1px 6px; }
+            .walker { font-size: 14px; }
+            .walker-tag { display: none; }
+            .pos-topbar { padding: 2px 7px; font-size: 9.5px; }
+            .pos-items { padding: 2px 7px; font-size: 10px; line-height: 1.3; }
+            .customer-hand { padding: 3px 6px; gap: 2px; }
+            .customer-hand-top { font-size: 10px; line-height: 1.2; }
+            .money-chip { font-size: 10.5px; padding: 0 5px; line-height: 1.35; }
+            .pos-amounts { padding: 3px; }
+            .amt-box { padding: 2px; }
+            .amt-label { font-size: 9px; line-height: 1.2; }
+            .amt-value { font-size: 15px; line-height: 1.15; }
+            .amt-box.change .amt-value { font-size: 16px; }
+            .visual-card { min-height: 32px; padding: 2px; font-size: 10px; line-height: 1.2; }
+            .visual-icon { display: none; }
+            .steps-section { padding: 4px; gap: 3px; }
+            .section-title { font-size: 10.5px; line-height: 1.25; }
+            .steps-grid { gap: 4px; }
+            .step-btn { padding: 3px 2px; font-size: 11.5px; line-height: 1.25; }
+            .feedback-box { min-height: 21px; font-size: 10.5px; padding: 2px 4px; }
+            .footer-actions { gap: 4px; }
+            .sos-btn { padding: 7px 4px; font-size: 13.5px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+            .btn-sub { padding: 6px 2px; font-size: 12px; line-height: 1.25; white-space: nowrap; }
+        }
+        @media (max-width: 767px) and (max-height: 640px) {
+            .app-card { gap: 3px; padding-top: 3px; padding-bottom: calc(3px + env(safe-area-inset-bottom)); }
+            .header { padding: 2px 6px; }
+            .title { font-size: 12px; }
+            .mode-btn { font-size: 9.5px; padding: 1px 5px; }
+            .queue-lane { min-height: 22px; }
+            .walker { font-size: 12px; }
+            .queue-status-text { font-size: 9.5px; }
+            .pos-items { font-size: 9.5px; line-height: 1.22; }
+            .customer-hand-top { font-size: 9.5px; }
+            .amt-value { font-size: 13.5px; }
+            .amt-box.change .amt-value { font-size: 14.5px; }
+            .visual-card { min-height: 26px; font-size: 9.5px; }
+            .section-title { font-size: 10px; }
+            .step-btn { font-size: 11px; padding: 2px; }
+            .step-num { font-size: 9px; }
+            .feedback-box { min-height: 19px; font-size: 10px; }
+            .sos-btn { padding: 5px 4px; font-size: 12.5px; }
+            .btn-sub { padding: 5px 2px; font-size: 11.5px; }
+        }
+        /* ===== v3.5 六步清楚流程：一次只看一步 ===== */
+        @media (max-width: 767px) {
+            .section-title { font-size: clamp(13px, 2.15dvh, 16px); padding: clamp(3px, 0.8dvh, 6px) 6px; }
+            .steps-grid { grid-template-columns: 1fr 1fr; grid-template-rows: repeat(3, minmax(0, 1fr)); }
+            .step-btn.next-hint { font-size: clamp(12.5px, 2dvh, 14px); }
+            .pos-items { height: clamp(48px, 12dvh, 92px); }
+            .pos-item-row { padding: 2px 4px; }
+        }
+        @media (max-width: 767px) and (max-height: 780px) {
+            .section-title { font-size: 13px; padding: 3px 5px; }
+            .step-btn { font-size: 11px; }
+            .step-btn.next-hint { font-size: 12.5px; }
+            .pos-items { height: 58px; }
+        }
+        @media (max-width: 767px) and (max-height: 640px) {
+            .section-title { font-size: 12px; padding: 2px 4px; }
+            .step-btn { font-size: 10.5px; }
+            .step-btn.next-hint { font-size: 11.5px; }
+            .pos-items { height: 44px; }
+            .feedback-box { font-size: 10px; }
+        }
+        /* ===== v4.1 商品清單框約 3-4 行，其他欄位全部保留 =====
+           主人調整：清單 3至4行就好。清單是唯一可捲區（自動捲最新項
+           維持）；比 5 行版騰出的高度還給狀態卡、排隊區與彈性步驟區，
+           標題到最下面掃碼/換下一題/重置仍一頁式、不重疊。 */
+        .pos-items { height: 104px; }
+        @media (max-width: 767px) {
+            /* 列高約18.2px、上下 padding 共6px：約可見 3.7-3.9 行 */
+            .pos-items { height: clamp(64px, 9.5dvh, 76px); flex: none; }
+            .pos-item-row { padding: 2px 4px; }
+            .pos-item-row .count-check { font-size: 14px; }
+            .visual-card { min-height: clamp(38px, 6dvh, 54px); }
+            .pos-amounts { padding: 3px; }
+            .customer-hand { padding: 3px 7px; }
+        }
+        @media (max-width: 767px) and (max-height: 780px) {
+            /* 68px：列高約18px、上下 padding 共4px，約可見 3.6 行 */
+            .pos-items { height: 68px; }
+            .queue-lane { min-height: 26px; }
+            .visual-card { min-height: 32px; }
+            .section-title { padding: 2px 5px; }
+            .step-btn { padding: 2px; }
+            .feedback-box { min-height: 20px; }
+        }
+        @media (max-width: 767px) and (max-height: 640px) {
+            /* 54px＋列高壓縮：列高約14px、上下 padding 共4px，約可見 3.6 行 */
+            .pos-items { height: 54px; }
+            .pos-item-row { padding: 1px 3px; }
+            .pos-item-row .count-check { font-size: 12px; }
+            .queue-lane { min-height: 22px; }
+            .customer-hand { padding: 2px 6px; gap: 1px; }
+            .pos-amounts { padding: 2px; }
+            .visual-card { min-height: 26px; }
+            .feedback-box { min-height: 18px; }
+            .sos-btn { padding: 4px; }
+            .btn-sub { padding: 4px 2px; }
+        }
+
+        /* ===== v4.2 教我數修蓋字：內容捲動、按鈕固定底部不蓋字 ===== */
+        .count-help-panel { max-height:94dvh; overflow:hidden; }
+        .count-help-scroll { overflow-y:auto; min-height:0; flex:1 1 auto; display:flex; flex-direction:column; gap:8px; padding-bottom:4px; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; }
+        .count-help-scroll .customer-money-box { top:0; }
+        .count-actions { flex:none; position:sticky; bottom:0; background:#fff; padding-top:8px; border-top:2px solid #e0f2f1; z-index:3; }
+        /* ===== v4.2 第5步真錢櫃抽屜：紙鈔後排左右格、銅板前排左右格 ===== */
+        .change-drawer-overlay { z-index:1300; align-items:flex-end; }
+        .change-panel { background:#fff; border:3px solid #37474f; border-radius:18px 18px 0 0; width:100%; max-width:560px; max-height:96dvh; display:flex; flex-direction:column; gap:8px; padding:10px 10px calc(10px + env(safe-area-inset-bottom)); box-shadow:0 -10px 30px rgba(0,0,0,.35); overflow:hidden; }
+        .change-head { display:flex; justify-content:space-between; align-items:center; font-weight:900; color:#263238; font-size:17px; flex:none; }
+        .change-amounts { display:flex; gap:8px; flex:none; }
+        .change-amt { flex:1; text-align:center; border-radius:12px; padding:7px 4px; font-weight:900; font-size:15px; }
+        .change-amt.due { background:#fff3e0; color:#e65100; border:2px solid #ffb74d; }
+        .change-amt.taken { background:#e8f5e9; color:#1b5e20; border:2px solid #81c784; }
+        .change-amt b { display:block; font-size:24px; line-height:1.15; }
+        .change-scroll { overflow-y:auto; min-height:0; flex:1 1 auto; display:flex; flex-direction:column; gap:8px; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; padding-bottom:2px; }
+        .cash-cabinet { background:linear-gradient(#263238,#11181c); border-radius:14px 14px 6px 6px; padding:10px 8px 0; box-shadow:inset 0 2px 0 rgba(255,255,255,.18); }
+        .cash-cabinet-top { height:26px; border-radius:8px 8px 0 0; background:linear-gradient(#37474f,#1c262b); display:flex; align-items:center; justify-content:center; color:#cfd8dc; font-size:11px; font-weight:900; letter-spacing:2px; }
+        .cash-drawer { transform-origin:50% 0; animation:drawerSlideOut .55s cubic-bezier(.2,.9,.25,1.15) both; background:linear-gradient(#455a64,#263238); border:3px solid #11181c; border-top:none; border-radius:0 0 10px 10px; padding:8px; }
+        @keyframes drawerSlideOut { from { transform:translateY(-46px) scaleY(.55); opacity:.25; } to { transform:translateY(0) scaleY(1); opacity:1; } }
+        @media (prefers-reduced-motion: reduce) { .cash-drawer { animation:none; } }
+        .bill-row { display:grid; grid-template-columns:repeat(3,1fr); gap:7px; }
+        .coin-row { display:grid; grid-template-columns:repeat(4,1fr); gap:7px; margin-top:7px; }
+        .drawer-slot { border:2px solid #11181c; background:linear-gradient(#546e7a,#37474f); border-radius:10px; min-height:118px; padding:6px 3px; cursor:pointer; color:#fff; font-weight:900; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; gap:4px; -webkit-tap-highlight-color:transparent; box-shadow:inset 0 6px 10px rgba(0,0,0,.45); }
+        .drawer-slot:active { transform:scale(.96); background:#607d8b; }
+        .drawer-slot .slot-amt { font-size:20px; line-height:1; text-shadow:0 1px 2px #000; }
+        /* v4.3 紙幣圖案：仿台幣顏色與版式（風格化，非原鈔複製） */
+        .bill-graphic { width:62%; max-width:66px; height:76px; border-radius:4px; border:2px solid rgba(255,255,255,.85); outline:1px solid rgba(0,0,0,.35); outline-offset:-5px; position:relative; display:block; font-weight:900; color:#fff; box-shadow:0 3px 5px rgba(0,0,0,.45), inset 0 0 0 3px rgba(255,255,255,.18); overflow:hidden; }
+        .bill-graphic::before { content:''; position:absolute; top:-1px; left:20%; right:20%; height:11px; border:3px solid #cfd8dc; border-top:none; border-radius:0 0 8px 8px; background:rgba(255,255,255,.25); z-index:3; }
+        .bill-graphic::after { content:''; position:absolute; inset:0; background:repeating-linear-gradient(45deg,rgba(255,255,255,.10) 0 2px,transparent 2px 6px),repeating-linear-gradient(-45deg,rgba(0,0,0,.08) 0 2px,transparent 2px 6px); pointer-events:none; }
+        .bill-corner { position:absolute; font-size:9px; line-height:1; z-index:2; text-shadow:0 1px 1px rgba(0,0,0,.5); }
+        .bill-corner.tl{top:3px;left:4px}.bill-corner.tr{top:3px;right:4px}.bill-corner.bl{bottom:3px;left:4px}.bill-corner.br{bottom:3px;right:4px}
+        .bill-bank { position:absolute; top:13px; left:0; right:0; text-align:center; font-size:10px; letter-spacing:2px; z-index:2; text-shadow:0 1px 1px rgba(0,0,0,.5); }
+        .bill-oval { position:absolute; left:50%; top:55%; transform:translate(-50%,-50%); width:72%; height:34px; border-radius:50%; border:2px solid rgba(255,255,255,.8); background:radial-gradient(ellipse at 40% 35%,rgba(255,255,255,.55),rgba(255,255,255,.12) 65%); display:flex; align-items:center; justify-content:center; font-size:15px; z-index:2; text-shadow:0 1px 2px rgba(0,0,0,.55); }
+        .bill-1000 { background:linear-gradient(160deg,#42a5f5,#1565c0 55%,#0d47a1); }
+        .bill-500 { background:linear-gradient(160deg,#a1887f,#6d4c41 55%,#4e342e); }
+        .bill-100 { background:linear-gradient(160deg,#ef5350,#c62828 55%,#8e0000); }
+        .coin-slot { min-height:96px; }
+        .coin-pile { position:relative; width:56px; height:48px; }
+        .coin-pile span { position:absolute; border-radius:50%; display:flex; align-items:center; justify-content:center; font-weight:900; box-shadow:0 2px 3px rgba(0,0,0,.4), inset 0 0 0 2px rgba(255,255,255,.35); }
+        .coin-pile span:nth-child(1){left:0;bottom:0}.coin-pile span:nth-child(2){right:0;bottom:2px}.coin-pile span:nth-child(3){left:11px;top:0}
+        .coin-50 span { width:38px; height:38px; font-size:13px; background:radial-gradient(circle at 35% 30%,#fff9c4,#ffd54f 55%,#c49000); border:2px solid #a67c00; color:#6d4c00; }
+        .coin-10 span { width:34px; height:34px; font-size:12px; background:radial-gradient(circle at 35% 30%,#ffffff,#cfd8dc 55%,#78909c); border:2px solid #607d8b; color:#37474f; }
+        .coin-5 span { width:29px; height:29px; font-size:11px; background:radial-gradient(circle at 35% 30%,#fffde7,#ffe082 55%,#bcaaa4); border:2px solid #8d6e63; color:#5d4037; }
+        .coin-1 span { width:25px; height:25px; font-size:10px; background:radial-gradient(circle at 35% 30%,#ffccbc,#d84315 60%,#8d2b00); border:2px solid #7a2400; color:#fff3e0; }
+        .drawer-slot.hint-glow { border-color:#ffeb3b; box-shadow:0 0 0 3px rgba(255,235,59,.85),0 0 18px 6px rgba(255,235,59,.75),inset 0 6px 10px rgba(0,0,0,.45); animation:hintGlow 1s ease-in-out infinite alternate; }
+        @keyframes hintGlow { from{filter:brightness(1)} to{filter:brightness(1.35)} }
+        @media (prefers-reduced-motion: reduce) { .drawer-slot.hint-glow{animation:none} }
+        /* v4.3 第3步放錢：客人給的錢逐張逐顆 */
+        .place-box { background:#fff8e1; border:2px solid #ffca28; border-radius:12px; padding:8px; flex:none; }
+        .place-prompt { text-align:center; font-size:17px; font-weight:900; color:#5d4037; line-height:1.4; }
+        .place-pieces { display:flex; flex-wrap:wrap; gap:6px; justify-content:center; margin-top:6px; }
+        .place-piece { position:relative; border-radius:10px; padding:6px 10px; font-size:16px; font-weight:900; border:2px solid #90caf9; background:#e3f2fd; color:#0d47a1; }
+        .place-piece.coin { border-color:#ffb300; background:#fff3e0; color:#6d4c41; }
+        .place-piece.current { outline:3px solid #ff9800; transform:scale(1.12); box-shadow:0 0 12px rgba(255,152,0,.8); }
+        .place-piece.done { opacity:.38; }
+        .place-piece.done::after { content:'✓'; position:absolute; right:-6px; top:-10px; width:20px; height:20px; border-radius:50%; background:#009845; color:#fff; font-size:14px; line-height:20px; text-align:center; }
+        .place-progress { text-align:center; font-size:13px; font-weight:900; color:#00695c; margin-top:6px; }
+        .drawer-front { height:30px; margin:8px -8px -8px; background:linear-gradient(#37474f,#141d22); border-top:3px solid #000; border-radius:0 0 8px 8px; display:flex; align-items:center; justify-content:center; color:#eceff1; font-size:12px; font-weight:900; letter-spacing:3px; }
+        .taken-box { background:#f1f8e9; border:2px dashed #81c784; border-radius:12px; padding:8px; min-height:52px; }
+        .taken-title { font-size:13px; font-weight:900; color:#33691e; text-align:center; }
+        .taken-pieces { display:flex; flex-wrap:wrap; gap:6px; justify-content:center; margin-top:5px; }
+        .taken-piece { position:relative; background:#fff; border:2px solid #66bb6a; color:#1b5e20; border-radius:10px; padding:5px 10px; font-size:16px; font-weight:900; animation:takenPop .25s ease both; }
+        .taken-piece::after { content:'✓'; position:absolute; right:-6px; top:-9px; width:19px; height:19px; border-radius:50%; background:#009845; color:#fff; font-size:13px; line-height:19px; text-align:center; }
+        @keyframes takenPop { from{transform:scale(.6);opacity:0} to{transform:scale(1);opacity:1} }
+        .change-msg { min-height:28px; text-align:center; font-size:15px; font-weight:900; color:#e65100; line-height:1.45; }
+        .change-hint { display:none; background:#fff8e1; border:2px solid #ffca28; border-radius:12px; padding:9px; }
+        .change-hint.show { display:block; }
+        .change-hint-title { text-align:center; font-weight:900; color:#5d4037; font-size:15px; line-height:1.45; }
+        .hint-pieces { display:flex; flex-wrap:wrap; gap:7px; justify-content:center; margin:8px 0; }
+        .hint-piece { position:relative; border:2px solid #64b5f6; background:#e3f2fd; color:#0d47a1; border-radius:10px; padding:9px 12px; font-size:17px; font-weight:900; cursor:pointer; }
+        .hint-piece.coin { border-color:#ffb300; background:#fff3e0; color:#6d4c41; }
+        .hint-piece.checked { opacity:.38; }
+        .hint-piece.checked::after { content:'✓'; position:absolute; right:-6px; top:-9px; width:20px; height:20px; border-radius:50%; background:#009845; color:#fff; font-size:14px; line-height:20px; text-align:center; }
+        .btn-hint-back { width:100%; border:none; border-radius:12px; padding:12px 0; background:#009845; color:#fff; font-size:16px; font-weight:900; cursor:pointer; }
+        .btn-hint-back:disabled { background:#b0bec5; cursor:default; }
+        .change-actions { display:flex; gap:7px; flex:none; position:sticky; bottom:0; background:#fff; padding-top:8px; border-top:2px solid #eceff1; z-index:3; }
+        .change-actions button { flex:1; border:none; border-radius:12px; padding:13px 2px; font-size:15px; font-weight:900; cursor:pointer; line-height:1.3; }
+        .btn-change-undo { background:#ffb74d; color:#4e342e; }
+        .btn-change-clear { background:#eceff1; color:#37474f; }
+        .btn-change-done { background:#009845; color:#fff; flex:1.5 !important; }
+        @media (max-width:767px) and (max-height:700px) {
+            .drawer-slot { min-height:96px; } .bill-graphic{height:56px} .coin-slot{min-height:82px}
+            .change-amt b{font-size:20px} .change-actions button{padding:10px 2px;font-size:14px}
+        }
+    </style>
+</head>
+<body>
+
+<div class="overlay" id="modal-overlay">
+    <div class="modal">
+        <div class="modal-emoji" id="modal-emoji">🎉⭐</div>
+        <div class="modal-title" id="modal-title">太棒了！</div>
+        <div class="modal-text" id="modal-text">6 個步驟全部做對！</div>
+        <button class="modal-btn" onclick="nextRound()">繼續下一題</button>
+    </div>
+</div>
+
+<div class="overlay scan-overlay" id="scan-overlay">
+    <div class="scan-panel">
+        <div class="scan-head"><span>📷 掃碼加商品</span><button class="scan-close" onclick="closeScanPanel()">✕ 關閉</button></div>
+        <div class="scan-video-wrap" id="scan-video-wrap"><video id="scan-video" autoplay playsinline muted></video><div class="scan-frame"><div class="scan-line"></div></div><div class="scan-status" id="scan-status">相機啟動中…</div></div>
+        <button class="scan-cam-btn" id="scan-cam-btn" onclick="startCameraScan()">📷 用相機掃條碼</button>
+        <div class="scan-hint" id="scan-hint">點下面的商品 = 掃一下，嗶一聲加入購物籃；也可以用相機掃商品條碼卡片。條碼要印出來，或用另一台手機／電腦螢幕顯示，距離約 15–25 公分，螢幕亮度調高，條碼橫放在中間紅框、紅線位置，一次只掃一張。</div>
+        <div class="product-grid" id="product-grid"></div>
+        <div class="basket-box" id="basket-box"></div>
+        <div class="scan-actions">
+            <button class="btn-remove-last" onclick="removeLastItem()">↩ 移除最後一項</button>
+            <button class="btn-scan-done" onclick="closeScanPanel()">✅ 掃完了，結帳</button>
+        </div>
+    </div>
+</div>
+
+<div class="overlay count-help-overlay" id="count-help-overlay">
+    <div class="count-help-panel">
+        <div class="count-help-head"><span>🤲 教我數：陪你慢慢數</span><button class="scan-close" onclick="closeCountingHelp()">✕ 關閉</button></div>
+        <div class="count-help-scroll">
+        <div class="customer-money-box" id="customer-money-box">
+            <div class="customer-money-title">客人遞出的錢在這裡，照著點，不用記喔</div>
+            <div class="customer-money-pieces" id="customer-money-pieces"></div>
+            <div class="customer-money-remaining" id="customer-money-remaining"></div>
+        </div>
+        <div class="count-help-tip">先數紙鈔，再數硬幣。<br>拿到哪一張、哪一顆，就點一下那個圖。</div>
+        <div class="denom-grid">
+            <button class="denom-btn" onclick="tapDenom(1000)"><span class="denom-icon">💵</span>$1000</button>
+            <button class="denom-btn" onclick="tapDenom(500)"><span class="denom-icon">💵</span>$500</button>
+            <button class="denom-btn" onclick="tapDenom(100)"><span class="denom-icon">💵</span>$100</button>
+            <button class="denom-btn" onclick="tapDenom(50)"><span class="denom-icon">🪙</span>$50</button>
+            <button class="denom-btn" onclick="tapDenom(10)"><span class="denom-icon">🪙</span>$10</button>
+            <button class="denom-btn" onclick="tapDenom(5)"><span class="denom-icon">🪙</span>$5</button>
+            <button class="denom-btn" onclick="tapDenom(1)"><span class="denom-icon">🪙</span>$1</button>
+        </div>
+        <div class="count-history" id="count-history">還沒開始點，慢慢來。</div>
+        <div class="count-total" id="count-total">現在數到：$0</div>
+        <div class="count-help-msg" id="count-help-msg"></div>
+        </div>
+        <div class="count-actions">
+            <button class="btn-count-undo" onclick="undoDenom()">↩ 退回一個</button>
+            <button class="btn-count-clear" onclick="clearDenom()">重新數</button>
+            <button class="btn-count-done" onclick="finishCountingHelp()">✅ 數好了，自己輸入</button>
+        </div>
+    </div>
+</div>
+
+
+<div class="overlay change-drawer-overlay" id="change-drawer-overlay">
+    <div class="change-panel">
+        <div class="change-head"><span>🗄️ 步驟 5：拿找零核對</span><button class="scan-close" onclick="closeChangeDrawer()">✕ 先關閉</button></div>
+        <div class="change-amounts">
+            <div class="change-amt due">應找<b id="change-due-amt">$0</b></div>
+            <div class="change-amt taken">已拿<b id="change-taken-amt">$0</b></div>
+        </div>
+        <div class="change-scroll">
+            <div class="cash-cabinet">
+                <div class="cash-cabinet-top">收 銀 錢 櫃</div>
+                <div class="cash-drawer" id="cash-drawer">
+                    <div class="bill-row">
+                        <button class="drawer-slot" data-denom="1000" onclick="tapChangeDenom(1000)"><span class="bill-graphic bill-1000"><span class="bill-corner tl">1000</span><span class="bill-corner tr">1000</span><span class="bill-bank">中央銀行</span><span class="bill-oval">1000</span><span class="bill-corner bl">1000</span><span class="bill-corner br">1000</span></span><span class="slot-amt">$1000</span></button>
+                        <button class="drawer-slot" data-denom="500" onclick="tapChangeDenom(500)"><span class="bill-graphic bill-500"><span class="bill-corner tl">500</span><span class="bill-corner tr">500</span><span class="bill-bank">中央銀行</span><span class="bill-oval">500</span><span class="bill-corner bl">500</span><span class="bill-corner br">500</span></span><span class="slot-amt">$500</span></button>
+                        <button class="drawer-slot" data-denom="100" onclick="tapChangeDenom(100)"><span class="bill-graphic bill-100"><span class="bill-corner tl">100</span><span class="bill-corner tr">100</span><span class="bill-bank">中央銀行</span><span class="bill-oval">100</span><span class="bill-corner bl">100</span><span class="bill-corner br">100</span></span><span class="slot-amt">$100</span></button>
+                    </div>
+                    <div class="coin-row">
+                        <button class="drawer-slot coin-slot" data-denom="50" onclick="tapChangeDenom(50)"><span class="coin-pile coin-50"><span>50</span><span>50</span><span>50</span></span><span class="slot-amt">$50</span></button>
+                        <button class="drawer-slot coin-slot" data-denom="10" onclick="tapChangeDenom(10)"><span class="coin-pile coin-10"><span>10</span><span>10</span><span>10</span></span><span class="slot-amt">$10</span></button>
+                        <button class="drawer-slot coin-slot" data-denom="5" onclick="tapChangeDenom(5)"><span class="coin-pile coin-5"><span>5</span><span>5</span><span>5</span></span><span class="slot-amt">$5</span></button>
+                        <button class="drawer-slot coin-slot" data-denom="1" onclick="tapChangeDenom(1)"><span class="coin-pile coin-1"><span>1</span><span>1</span><span>1</span></span><span class="slot-amt">$1</span></button>
+                    </div>
+                    <div class="drawer-front">🔑 錢 櫃 抽 屜</div>
+                </div>
+            </div>
+            <div class="taken-box">
+                <div class="taken-title">已拿的找零（點抽屜格拿一張／一顆）</div>
+                <div class="taken-pieces" id="taken-pieces"></div>
+            </div>
+            <div class="change-msg" id="change-msg"></div>
+            <div class="change-hint" id="change-hint">
+                <div class="change-hint-title">沒關係，我們一起看正確的組合。<br>逐張逐顆點打勾，數完再回抽屜自己拿。</div>
+                <div class="hint-pieces" id="hint-pieces"></div>
+                <button class="btn-hint-back" id="btn-hint-back" onclick="backToChangeDrawer()" disabled>全部打勾了，回抽屜自己拿</button>
+            </div>
+        </div>
+        <div class="change-actions">
+            <button class="btn-change-undo" onclick="undoChangeDenom()">↩ 退回一個</button>
+            <button class="btn-change-clear" onclick="clearChangeDenom()">重新拿</button>
+            <button class="btn-change-done" onclick="confirmChange()">✅ 核對好了，交給客人</button>
+        </div>
+    </div>
+</div>
+
+
+<div class="overlay change-drawer-overlay" id="place-drawer-overlay">
+    <div class="change-panel">
+        <div class="change-head"><span>🗄️ 步驟 3：開抽屜分類放錢</span><button class="scan-close" onclick="closePlaceDrawer()">✕ 先關閉</button></div>
+        <div class="place-box">
+            <div class="place-prompt" id="place-prompt">先放 $100</div>
+            <div class="place-pieces" id="place-pieces"></div>
+            <div class="place-progress" id="place-progress"></div>
+        </div>
+        <div class="change-scroll">
+            <div class="cash-cabinet">
+                <div class="cash-cabinet-top">收 銀 錢 櫃</div>
+                <div class="cash-drawer" id="place-cash-drawer">
+                    <div class="bill-row">
+                        <button class="drawer-slot" data-denom="1000" onclick="tapPlaceDenom(1000)"><span class="bill-graphic bill-1000"><span class="bill-corner tl">1000</span><span class="bill-corner tr">1000</span><span class="bill-bank">中央銀行</span><span class="bill-oval">1000</span><span class="bill-corner bl">1000</span><span class="bill-corner br">1000</span></span><span class="slot-amt">$1000</span></button>
+                        <button class="drawer-slot" data-denom="500" onclick="tapPlaceDenom(500)"><span class="bill-graphic bill-500"><span class="bill-corner tl">500</span><span class="bill-corner tr">500</span><span class="bill-bank">中央銀行</span><span class="bill-oval">500</span><span class="bill-corner bl">500</span><span class="bill-corner br">500</span></span><span class="slot-amt">$500</span></button>
+                        <button class="drawer-slot" data-denom="100" onclick="tapPlaceDenom(100)"><span class="bill-graphic bill-100"><span class="bill-corner tl">100</span><span class="bill-corner tr">100</span><span class="bill-bank">中央銀行</span><span class="bill-oval">100</span><span class="bill-corner bl">100</span><span class="bill-corner br">100</span></span><span class="slot-amt">$100</span></button>
+                    </div>
+                    <div class="coin-row">
+                        <button class="drawer-slot coin-slot" data-denom="50" onclick="tapPlaceDenom(50)"><span class="coin-pile coin-50"><span>50</span><span>50</span><span>50</span></span><span class="slot-amt">$50</span></button>
+                        <button class="drawer-slot coin-slot" data-denom="10" onclick="tapPlaceDenom(10)"><span class="coin-pile coin-10"><span>10</span><span>10</span><span>10</span></span><span class="slot-amt">$10</span></button>
+                        <button class="drawer-slot coin-slot" data-denom="5" onclick="tapPlaceDenom(5)"><span class="coin-pile coin-5"><span>5</span><span>5</span><span>5</span></span><span class="slot-amt">$5</span></button>
+                        <button class="drawer-slot coin-slot" data-denom="1" onclick="tapPlaceDenom(1)"><span class="coin-pile coin-1"><span>1</span><span>1</span><span>1</span></span><span class="slot-amt">$1</span></button>
+                    </div>
+                    <div class="drawer-front">🔑 錢 櫃 抽 屜</div>
+                </div>
+            </div>
+            <div class="change-msg" id="place-msg"></div>
+        </div>
+        <div class="change-actions">
+            <button class="btn-change-clear" onclick="closePlaceDrawer()">✕ 先關閉，等等再放</button>
+        </div>
+    </div>
+</div>
+
+<div class="app-card">
+    <div class="header">
+        <div class="top-bar">
+            <div class="title">🏪 收銀練習小幫手 v4.4</div>
+            <div class="mode-group">
+                <button class="mode-btn active" id="btn-gentle" onclick="setMode('gentle')">溫和模式</button>
+                <button class="mode-btn" id="btn-challenge" onclick="setMode('challenge')">挑戰模式</button>
+            </div>
+        </div>
+        <div class="status-row">
+            <span id="round-tag">第 1 題</span>
+            <span>得分：<span class="score-val" id="score-val">0</span></span>
+        </div>
+        <div class="queue-lane" id="queue-lane">
+            <div class="queue-walkers" id="queue-walkers"></div>
+            <div class="queue-status-text" id="queue-status-text">排隊 1 人</div>
+        </div>
+    </div>
+
+    <div class="main-grid">
+        <div style="display:flex; flex-direction:column; gap:6px;">
+            <div class="pos-panel">
+                <div class="pos-topbar">
+                    <span>FamilyMart POS 結帳面板</span>
+                    <span id="pos-count">共 0 件</span>
+                </div>
+                <div class="pos-items" id="pos-items"></div>
+                <div class="customer-hand">
+                    <div class="customer-hand-top">
+                        <span>客人遞出的錢（紙鈔＋硬幣）：</span>
+                        <button class="teach-btn" onclick="openCountingHelp()">🤲 教我數</button>
+                    </div>
+                    <div class="money-chips" id="money-chips"></div>
+                </div>
+                <div class="pos-amounts">
+                    <div class="amt-box">
+                        <div class="amt-label">應收金額</div>
+                        <div class="amt-value" id="amt-total">$0</div>
+                    </div>
+                    <div class="amt-box paid-input-box" onclick="openKeypad()">
+                        <div class="amt-label">實收（點我輸入）</div>
+                        <div class="amt-value" id="amt-paid">?</div>
+                    </div>
+                    <div class="amt-box change">
+                        <div class="amt-label">應找金額</div>
+                        <div class="amt-value" id="amt-change">--</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="keypad-drawer" id="keypad-drawer">
+                <div class="keypad-header">
+                    <span>⌨️ 輸入客人給的實收金額</span><button class="teach-btn" onclick="openCountingHelp()">🤲 教我數</button>
+                    <button class="mode-btn" onclick="closeKeypad()">收合</button>
+                </div>
+                <div class="keypad-grid">
+                    <button class="key-btn" onclick="keyPress('1')">1</button>
+                    <button class="key-btn" onclick="keyPress('2')">2</button>
+                    <button class="key-btn" onclick="keyPress('3')">3</button>
+                    <button class="key-btn" onclick="keyPress('4')">4</button>
+                    <button class="key-btn" onclick="keyPress('5')">5</button>
+                    <button class="key-btn" onclick="keyPress('6')">6</button>
+                    <button class="key-btn" onclick="keyPress('7')">7</button>
+                    <button class="key-btn" onclick="keyPress('8')">8</button>
+                    <button class="key-btn" onclick="keyPress('9')">9</button>
+                    <button class="key-btn clear" onclick="keyClear()">清除</button>
+                    <button class="key-btn" onclick="keyPress('0')">0</button>
+                    <button class="key-btn ok" onclick="confirmPaid()">確認實收</button>
+                </div>
+            </div>
+
+            <div class="counter-visual">
+                <div class="visual-card" id="card-machine">
+                    <div class="visual-icon">🧾</div>
+                    <div id="machine-text">鈔票還沒過點鈔機</div>
+                </div>
+                <div class="visual-card" id="card-cash">
+                    <div class="visual-icon">🗄️</div>
+                    <div id="cash-text">抽屜未開（NS）</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="steps-section">
+            <div class="section-title" id="step-guide">👇 先逐件點商品，清點件數</div>
+            <div class="steps-grid">
+                <button class="step-btn next-hint" id="btn-step-1" onclick="pressStep(1)">
+                    <span class="step-num">步驟 1</span>
+                    <span>🔢 清點商品件數</span>
+                </button>
+                <button class="step-btn" id="btn-step-2" onclick="pressStep(2)">
+                    <span class="step-num">步驟 2</span>
+                    <span>🧾 過點鈔機輸入實收</span>
+                </button>
+                <button class="step-btn" id="btn-step-3" onclick="pressStep(3)">
+                    <span class="step-num">步驟 3</span>
+                    <span>🗄️ 開抽屜分類放錢</span>
+                </button>
+                <button class="step-btn" id="btn-step-4" onclick="pressStep(4)">
+                    <span class="step-num">步驟 4</span>
+                    <span>👀 看螢幕應找金額</span>
+                </button>
+                <button class="step-btn" id="btn-step-5" onclick="pressStep(5)">
+                    <span class="step-num">步驟 5</span>
+                    <span>🪙 拿找零核對點清</span>
+                </button>
+                <button class="step-btn" id="btn-step-6" onclick="pressStep(6)">
+                    <span class="step-num">步驟 6</span>
+                    <span>🤝 交給客人</span>
+                </button>
+            </div>
+            <div class="feedback-box" id="feedback">慢慢來，先一件一件點商品喔！</div>
+        </div>
+    </div>
+
+    <div class="footer-actions">
+        <button class="sos-btn" id="sos-btn" onclick="callSister()">🆘 呼叫姊姊（排隊人多、遇到不會都可以叫）</button>
+        <div class="sub-btn-row">
+            <button class="btn-sub btn-scan" onclick="openScanPanel()">📷 掃碼加商品</button>
+            <button class="btn-sub btn-next" onclick="nextRound()">換下一題</button>
+            <button class="btn-sub btn-reset" onclick="resetAll()">重置分數</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    // ===== POS 音效引擎 v2.6 =====
+    // 全部合成音效走 masterGain -> compressor -> 喇叭，避免爆音、音量一致。
+    // AudioContext 延遲到第一次點擊/按鍵才建立並 resume，符合手機瀏覽器規定。
+    let audioCtx = null;
+    let masterGain = null;
+    let noiseBuffer = null;
+
+    // 真實收銀抽屜 MP3（與本 HTML 同資料夾）
+    const drawerAudio = new Audio('./cash_drawer.mp3');
+    drawerAudio.preload = 'auto';
+    drawerAudio.volume = 0.9;
+    let drawerBuffer = null;       // 解碼好的 MP3，播放零延遲
+    let drawerDecodeStarted = false;
+
+    // 呼叫姊姊語音 MP3（與本 HTML 同資料夾）；手機 speechSynthesis 常沒聲音，改以音檔為主
+    const sisterAudio = new Audio('./sister.mp3?v=2.6');
+    sisterAudio.preload = 'auto';
+    sisterAudio.volume = 1.0;
+
+    // 金額按錯語音提醒 MP3（與本 HTML 同資料夾）
+    const wrongAudio = new Audio('./wrong.mp3?v=3.3');
+    wrongAudio.preload = 'auto';
+    wrongAudio.volume = 1.0;
+
+    function playWrongAmountVoice() {
+        try {
+            wrongAudio.pause();
+            wrongAudio.currentTime = 0;
+            wrongAudio.volume = 1.0;
+            const playPromise = wrongAudio.play();
+            if (playPromise && typeof playPromise.catch === 'function') {
+                playPromise.catch(() => {});
+            }
+        } catch (_) {}
+    }
+
+    function ensureAudio() {
+        if (!audioCtx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (!AC) return null;
+            audioCtx = new AC();
+            const compressor = audioCtx.createDynamicsCompressor();
+            compressor.threshold.value = -18;
+            compressor.knee.value = 20;
+            compressor.ratio.value = 6;
+            compressor.attack.value = 0.003;
+            compressor.release.value = 0.25;
+            masterGain = audioCtx.createGain();
+            masterGain.gain.value = 0.85;
+            masterGain.connect(compressor);
+            compressor.connect(audioCtx.destination);
+            preloadDrawerSound();
+        }
+        if (audioCtx.state === 'suspended') { const rp = audioCtx.resume(); if (rp && rp.catch) rp.catch(() => {}); }
+        return audioCtx;
+    }
+
+    // 第一次觸碰就解鎖音訊並預載抽屜聲，之後每個操作都即時出聲
+    ['pointerdown', 'touchstart', 'click', 'keydown'].forEach(evt =>
+        window.addEventListener(evt, () => ensureAudio(), { passive: true }));
+
+    function preloadDrawerSound() {
+        if (drawerDecodeStarted || !audioCtx) return;
+        drawerDecodeStarted = true;
+        // 預先抓取並解碼 MP3；失敗（例如本機 file://）就改用 <audio> 播放
+        fetch('./cash_drawer.mp3')
+            .then(r => { if (!r.ok) throw new Error('mp3 fetch failed'); return r.arrayBuffer(); })
+            .then(buf => audioCtx.decodeAudioData(buf))
+            .then(decoded => { drawerBuffer = decoded; })
+            .catch(() => { drawerBuffer = null; });
+    }
+
+    function getNoiseBuffer() {
+        if (!noiseBuffer) {
+            const len = audioCtx.sampleRate; // 1 秒白噪音，重複取用
+            noiseBuffer = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+            const data = noiseBuffer.getChannelData(0);
+            for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+        }
+        return noiseBuffer;
+    }
+
+    // 基本合成音：頻率、長度、波形、音量、起始延遲
+    function toneAt(freq, duration, { type = 'sine', volume = 0.2, delay = 0, slideTo = null } = {}) {
+        if (!ensureAudio()) return;
+        const now = audioCtx.currentTime + delay;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(volume, now + 0.005);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+        osc.connect(gain);
+        gain.connect(masterGain);
+        osc.start(now);
+        osc.stop(now + duration + 0.02);
+    }
+
+    // 噪音段：按鍵、抽屜滑動、列印都靠它，filter 決定質感
+    function noiseAt(duration, { type = 'bandpass', freq = 2000, q = 1, volume = 0.2, delay = 0, sweepTo = null } = {}) {
+        if (!ensureAudio()) return;
+        const now = audioCtx.currentTime + delay;
+        const src = audioCtx.createBufferSource();
+        src.buffer = getNoiseBuffer();
+        src.loop = true;
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = type;
+        filter.frequency.setValueAtTime(freq, now);
+        if (sweepTo) filter.frequency.exponentialRampToValueAtTime(sweepTo, now + duration);
+        filter.Q.value = q;
+        const gain = audioCtx.createGain();
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(volume, now + 0.008);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+        src.connect(filter);
+        filter.connect(gain);
+        gain.connect(masterGain);
+        src.start(now, Math.random() * 0.5);
+        src.stop(now + duration + 0.02);
+    }
+
+    // 掃條碼嗶聲：高頻、短促，像 POS 掃描槍
+    function playScanBeep(delay = 0) {
+        toneAt(2093, 0.07, { type: 'sine', volume: 0.22, delay });
+        toneAt(4186, 0.05, { type: 'sine', volume: 0.05, delay });
+    }
+
+    // 點鈔機：紙鈔快速翻動的沙沙聲，最後一聲確認嗶
+    function playBillCounterSound() {
+        for (let i = 0; i < 10; i++) {
+            noiseAt(0.035, { type: 'bandpass', freq: 1600 + i * 160, q: 1.4, volume: 0.13, delay: i * 0.045 });
+        }
+        playScanBeep(0.48);
+    }
+
+    // POS 機械按鍵：短促塑膠敲擊＋低頻悶響，不再用正弦音
+    function playKeyClick() {
+        noiseAt(0.03, { type: 'highpass', freq: 1800, volume: 0.16 });
+        toneAt(190, 0.05, { type: 'sine', volume: 0.22, slideTo: 95 });
+    }
+
+    // 清除鍵：低一點的按鍵聲，跟數字鍵分得出來
+    function playClearClick() {
+        noiseAt(0.035, { type: 'highpass', freq: 1200, volume: 0.14 });
+        toneAt(140, 0.06, { type: 'sine', volume: 0.2, slideTo: 80 });
+    }
+
+    // POS 確認音：看面板、確認金額時的中高頻短嗶
+    function playConfirmBeep() {
+        toneAt(1568, 0.08, { type: 'sine', volume: 0.18 });
+    }
+
+    // POS 錯誤提示：低沉雙聲嗡鳴
+    function playErrorSound() {
+        [0, 0.17].forEach(delay =>
+            toneAt(185, 0.13, { type: 'square', volume: 0.11, delay }));
+    }
+
+    // 硬幣金屬碰撞：多個高頻泛音錯開快速衰減，像零錢落進掌心
+    function playCoinSound(delay = 0) {
+        const partials = [4200, 5600, 7300, 9100, 6300];
+        partials.forEach((f, i) =>
+            toneAt(f, 0.16, { type: 'sine', volume: 0.07, delay: delay + i * 0.045 }));
+        noiseAt(0.04, { type: 'highpass', freq: 5000, volume: 0.06, delay });
+    }
+
+    // 客人進門/排隊增加：超商門鈴的輕柔叮咚（非使用者操作觸發，未解鎖就不出聲）
+    function playQueueChime() {
+        if (!audioCtx || audioCtx.state !== 'running') return;
+        toneAt(880, 0.16, { type: 'sine', volume: 0.09 });
+        toneAt(659, 0.22, { type: 'sine', volume: 0.09, delay: 0.14 });
+    }
+
+    // v3.8 挑戰模式排到 5 人：明顯但不刺耳的雙音警報（三角波、音量節制）
+    // 只在音訊已由使用者操作解鎖時播放，避免計時器自行建立 AudioContext。
+    function playQueueAlarm() {
+        if (!audioCtx || audioCtx.state !== 'running') return;
+        [0, 0.28, 0.56].forEach((delay, i) => {
+            toneAt(i % 2 === 0 ? 880 : 659, 0.2, { type: 'triangle', volume: 0.16, delay });
+            toneAt(i % 2 === 0 ? 1320 : 988, 0.12, { type: 'sine', volume: 0.05, delay });
+        });
+    }
+
+    // MP3 播不出來時的合成備援：卡榫彈開＋抽屜滑出＋鈴聲＋悶響
+    function playFallbackDrawerSound() {
+        noiseAt(0.04, { type: 'highpass', freq: 2500, volume: 0.25 });                    // 卡榫彈開
+        noiseAt(0.32, { type: 'lowpass', freq: 900, volume: 0.2, delay: 0.03, sweepTo: 350 }); // 抽屜滑出
+        toneAt(1568, 0.4, { type: 'sine', volume: 0.14, delay: 0.05 });                    // 收銀鈴
+        toneAt(2093, 0.3, { type: 'sine', volume: 0.07, delay: 0.05 });
+        toneAt(120, 0.18, { type: 'sine', volume: 0.25, delay: 0.3, slideTo: 70 });        // 抽屜到底悶響
+    }
+
+    function playCashDrawerSound() {
+        if (!ensureAudio()) { playFallbackDrawerSound(); return; }
+        if (drawerBuffer) {
+            // 已解碼：走 masterGain，零延遲、音量跟其他音效一致
+            const src = audioCtx.createBufferSource();
+            src.buffer = drawerBuffer;
+            const gain = audioCtx.createGain();
+            gain.gain.value = 0.95;
+            src.connect(gain);
+            gain.connect(masterGain);
+            src.start();
+            return;
+        }
+        // 還沒解碼好或抓取失敗：用 <audio> 播，失敗再用合成備援
+        try {
+            drawerAudio.currentTime = 0;
+            const playPromise = drawerAudio.play();
+            if (playPromise && typeof playPromise.catch === 'function') {
+                playPromise.catch(() => playFallbackDrawerSound());
+            }
+        } catch (_) {
+            playFallbackDrawerSound();
+        }
+    }
+
+    // 收據列印：熱感印表機的短促滋滋聲＋撕紙
+    function playReceiptPrintSound() {
+        for (let i = 0; i < 6; i++) {
+            noiseAt(0.05, { type: 'bandpass', freq: 2800, q: 2, volume: 0.09, delay: i * 0.075 });
+        }
+        noiseAt(0.09, { type: 'highpass', freq: 3500, volume: 0.12, delay: 0.48 }); // 撕下收據
+    }
+
+    // 交易完成：印收據＋POS 成功雙音，不再是遊戲勝利音樂
+    function playTransactionCompleteSound() {
+        playReceiptPrintSound();
+        toneAt(1318, 0.1, { type: 'sine', volume: 0.16, delay: 0.55 });
+        toneAt(1760, 0.16, { type: 'sine', volume: 0.16, delay: 0.67 });
+    }
+
+    // 呼叫姊姊：直接用 HTMLAudioElement 在點擊事件裡同步 play()，
+    // 不走 Web Audio buffer（手機上 fetch/decode 或 audioCtx suspended 會無聲）。
+    // 失敗才退回 speechSynthesis，再失敗用響亮提示音。
+    function speakSupportPhrase() {
+        ensureAudio(); // 同步 resume 其他音效的 audioCtx
+        if (navigator.vibrate) { try { navigator.vibrate([120, 60, 120]); } catch (_) {} }
+        try {
+            sisterAudio.pause();
+            sisterAudio.currentTime = 0;
+            sisterAudio.volume = 1.0;
+            const playPromise = sisterAudio.play();
+            if (playPromise && typeof playPromise.catch === 'function') {
+                playPromise.catch(() => speakSupportFallback());
+            }
+        } catch (_) {
+            speakSupportFallback();
+        }
+    }
+
+    function speakSupportFallback() {
+        const phrase = '姊姊，這邊需要支援！';
+        if ('speechSynthesis' in window) {
+            try {
+                const utter = new SpeechSynthesisUtterance(phrase);
+                utter.lang = 'zh-TW';
+                utter.rate = 0.95;
+                utter.pitch = 1.1;
+                utter.volume = 1.0;
+                const voices = window.speechSynthesis.getVoices();
+                const zhVoice = voices.find(v => v.lang && v.lang.toLowerCase() === 'zh-tw')
+                    || voices.find(v => v.lang && v.lang.toLowerCase().startsWith('zh'));
+                if (zhVoice) utter.voice = zhVoice;
+                utter.onerror = () => playSupportChime();
+                // 手機上 cancel 後立刻 speak 會被吃掉：有在唸才 cancel，並延遲再唸
+                if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+                    window.speechSynthesis.cancel();
+                    setTimeout(() => window.speechSynthesis.speak(utter), 250);
+                } else {
+                    window.speechSynthesis.speak(utter);
+                }
+                return;
+            } catch (_) { /* 落到提示音 */ }
+        }
+        playSupportChime();
+    }
+
+    // 最後備援：響亮的 POS 雙聲提示，確保一定聽得到
+    function playSupportChime() {
+        toneAt(1046, 0.18, { type: 'sine', volume: 0.3 });
+        toneAt(1046, 0.22, { type: 'sine', volume: 0.3, delay: 0.24 });
+    }
+
+    const itemPool = [
+        { name: '三角飯糰', price: 32 },
+        { name: '御飯糰', price: 45 },
+        { name: '茶葉蛋', price: 13 },
+        { name: '麵包', price: 32 },
+        { name: '洋芋片', price: 35 },
+        { name: '紅茶', price: 25 },
+        { name: '經典拿鐵咖啡', price: 55 },
+        { name: '鮮奶', price: 42 },
+        { name: '三明治', price: 39 },
+        { name: '礦泉水', price: 20 },
+        { name: '便當', price: 89 },
+        { name: '泡麵', price: 35 },
+        { name: '餅乾', price: 30 },
+        { name: '巧克力', price: 35 },
+        { name: '優格', price: 35 },
+        { name: '果汁', price: 30 },
+        { name: '汽水', price: 29 },
+        { name: '包子', price: 25 },
+        { name: '關東煮', price: 20 },
+        { name: '冰淇淋', price: 49 },
+        { name: '口香糖', price: 15 },
+        { name: '衛生紙', price: 25 },
+        { name: '電池', price: 59 },
+        { name: '雨傘', price: 99 }
+    ];
+
+    // v2.8 一維條碼編號：4710001~4710024 依 itemPool 順序對應
+    itemPool.forEach((item, idx) => { item.code = String(4710001 + idx); });
+    const itemByCode = {};
+    itemPool.forEach(item => { itemByCode[item.code] = item; });
+
+    const MAX_QUEUE = 5;
+    let mode = 'gentle';
+    let score = 0;
+    let round = 1;
+    let currentStep = 0;
+    let totalDue = 0;
+    let expectedPaid = 0;
+    let paidConfirmed = false;
+    let inputBuffer = '';
+    let queueCount = 1;
+    let queueTimer = null;
+    let queueAlarmTimer = null;
+    let rewardGivenThisRound = false;
+    let basketItems = [];
+    let countedItems = new Set();
+    let wrongAttempts = 0;
+    let stepWrongAttempts = 0; // v4.1 步驟連錯次數
+    let sosHintActive = false; // v4.1 卡住時輕提示呼叫姊姊
+    let countHistory = [];
+    let changeTaken = []; // v4.2 第5步自己從抽屜拿的找零
+    let changeWrongAttempts = 0; // v4.2 連錯兩次才給圖案提示
+    let changeHintPieces = [];
+    let changeHintChecked = new Set();
+    let placeIndex = 0; // v4.3 第3步目前要放第幾張/顆
+    let placeWrongAttempts = 0; // v4.3 同一張連錯兩次，正確格發亮
+    let placeCompleting = false;
+    let customerMoneyPieces = []; // v3.7 客人遞出的每一張紙鈔、每一顆硬幣（與主畫面一致）
+    let scanStream = null;
+    let scanDetectorTimer = null;
+    let lastScanCode = '';
+    let lastScanAt = 0;
+    let pendingScanCode = ''; // v4.4 同一條碼連讀兩次才加入，避免閃到鄰居誤判
+    let pendingScanAt = 0;
+    let scanStarting = false;
+    let scanWatchdog = null;
+    let zxingReader = null;
+    let zxingControls = null;
+    let scanSession = 0;
+
+    // v4.1 呼叫姊姊合理化：卡住時溫柔提示，不強迫、不扣分
+    function showSisterHint() {
+        sosHintActive = true;
+        const sosBtn = document.getElementById('sos-btn');
+        if (sosBtn) sosBtn.classList.add('hint-pulse');
+    }
+    function clearSisterHint() {
+        sosHintActive = false;
+        stepWrongAttempts = 0;
+        const sosBtn = document.getElementById('sos-btn');
+        if (sosBtn) sosBtn.classList.remove('hint-pulse');
+    }
+    function registerStepWrong(message) {
+        stepWrongAttempts++;
+        if (stepWrongAttempts >= 2) {
+            showSisterHint();
+            setFeedback(message + ' 需要幫忙可以呼叫姊姊喔，不用硬撐。', 'help');
+        } else {
+            setFeedback(message, 'warn');
+        }
+    }
+
+    function setMode(nextMode) {
+        mode = nextMode;
+        document.getElementById('btn-gentle').classList.toggle('active', mode === 'gentle');
+        document.getElementById('btn-challenge').classList.toggle('active', mode === 'challenge');
+        if (mode === 'gentle') {
+            stopQueueTimer();
+            queueCount = 1;
+            renderQueue();
+            setFeedback('已切回溫和模式，慢慢來、不急喔！遇到不會也可以呼叫姊姊。', '');
+        } else {
+            renderQueue();
+            startQueueTimer();
+            setFeedback('挑戰模式慢慢來，排隊人多、遇到不會都可以呼叫姊姊，不用緊張。', 'help');
+        }
+    }
+
+    // v3.9 挑戰模式：每位客人到來間隔隨機 8 ~ 15 秒（每次重新抽，最短不小於 8 秒）
+    const QUEUE_ARRIVAL_MIN_MS = 8000;
+    const QUEUE_ARRIVAL_MAX_MS = 15000;
+    function nextQueueArrivalDelayMs() {
+        return QUEUE_ARRIVAL_MIN_MS + Math.floor(Math.random() * (QUEUE_ARRIVAL_MAX_MS - QUEUE_ARRIVAL_MIN_MS + 1));
+    }
+    function scheduleNextQueueArrival() {
+        stopQueueTimer();
+        if (mode !== 'challenge') return;
+        const delayMs = nextQueueArrivalDelayMs();
+        queueTimer = setTimeout(() => {
+            if (!document.getElementById('modal-overlay').classList.contains('show') && queueCount < MAX_QUEUE) {
+                queueCount++;
+                renderQueue();
+                if (queueCount < MAX_QUEUE) playQueueChime();
+            }
+            scheduleNextQueueArrival();
+        }, delayMs);
+    }
+
+    function startQueueTimer() {
+        scheduleNextQueueArrival();
+    }
+
+    function stopQueueTimer() {
+        if (queueTimer) {
+            clearTimeout(queueTimer);
+            queueTimer = null;
+        }
+    }
+
+    function stopQueueAlarm() {
+        if (queueAlarmTimer) {
+            clearInterval(queueAlarmTimer);
+            queueAlarmTimer = null;
+        }
+        const appCard = document.querySelector('.app-card');
+        if (appCard) appCard.classList.remove('queue-alarm');
+    }
+
+    function updateQueueAlarm() {
+        const shouldAlarm = mode === 'challenge' && queueCount >= MAX_QUEUE;
+        const appCard = document.querySelector('.app-card');
+        if (appCard) appCard.classList.toggle('queue-alarm', shouldAlarm);
+        if (shouldAlarm) {
+            if (!queueAlarmTimer) {
+                playQueueAlarm();
+                // 每 2.4 秒響一輪，不連續疊加；降回 5 人以下由 renderQueue 停止
+                queueAlarmTimer = setInterval(playQueueAlarm, 2400);
+            }
+        } else if (queueAlarmTimer) {
+            clearInterval(queueAlarmTimer);
+            queueAlarmTimer = null;
+        }
+    }
+
+    function renderQueue() {
+        const lane = document.getElementById('queue-lane');
+        const walkers = document.getElementById('queue-walkers');
+        const statusText = document.getElementById('queue-status-text');
+        const sosBtn = document.getElementById('sos-btn');
+
+        // 警示只限挑戰模式；溫和模式即使人數被設高也不變色、不出聲
+        const isChallenge = mode === 'challenge';
+        const isBusy = isChallenge && queueCount >= 3;
+        lane.classList.toggle('busy', isBusy);
+        lane.classList.toggle('warn-orange', isChallenge && queueCount === 3);
+        lane.classList.toggle('warn-red', isChallenge && queueCount === 4);
+        lane.classList.toggle('warn-alarm', isChallenge && queueCount >= MAX_QUEUE);
+        sosBtn.classList.toggle('pulse-sos', isBusy);
+        sosBtn.classList.toggle('hint-pulse', sosHintActive && !isBusy);
+
+        let html = '';
+        for (let i = 0; i < queueCount; i++) {
+            const label = i === 0 ? '結帳中' : `排${i + 1}`;
+            html += `<div class="walker ${isBusy ? 'alert' : ''}"><span>🚶</span><span class="walker-tag">${label}</span></div>`;
+        }
+        walkers.innerHTML = html;
+        if (isChallenge && queueCount >= MAX_QUEUE) {
+            statusText.innerText = `排隊 ${queueCount} 人，快呼叫姊姊！`;
+        } else {
+            statusText.innerText = isBusy ? `排隊 ${queueCount} 人，可以呼叫姊姊` : `排隊 ${queueCount} 人`;
+        }
+        updateQueueAlarm();
+    }
+
+    // 把一個零錢金額拆成合理硬幣組合（50/10/5/1），例如 18 -> 10 + 5 + 1x3
+    function splitIntoCoins(amount) {
+        const result = [];
+        let left = amount;
+        const denoms = [50, 10, 5, 1];
+        for (const d of denoms) {
+            const cnt = Math.floor(left / d);
+            if (cnt > 0) {
+                result.push({ type: 'coin', denom: d, count: cnt });
+                left -= d * cnt;
+            }
+        }
+        return result;
+    }
+
+    // 貼近台灣超商真實習慣：
+    // 1. 優先模擬「客人不想留 1 元 / 5 元」，故意湊出讓找零變成整十、整五十或整百的硬幣（例：應收 68 -> 給 100 + 18 找 50）
+    // 2. 偶爾「身上只有單張紙鈔」，直接給 100 / 500 / 1000 讓惠心練直接找零硬幣
+    function generateCustomerMoney(due) {
+        let baseBill = due < 100 ? 100 : (due < 500 ? 500 : 1000);
+        if (baseBill === 500 && Math.random() < 0.25) baseBill = 1000;
+
+        const billChips = [{ type: 'bill', denom: baseBill, count: 1 }];
+        const ones = due % 10;
+        const wantClearCoins = (mode === 'challenge' ? Math.random() < 0.65 : Math.random() < 0.35);
+
+        let extraCoins = 0;
+
+        if (wantClearCoins && ones > 0) {
+            // 計算「再補多少硬幣」可以讓找零變成漂亮整數（整 10 / 整 50 / 整 100）
+            const candidates = [];
+
+            // 方案 A：補個位數（消掉 1 元 / 5 元），找零變整 10
+            candidates.push(ones);
+
+            // 方案 B：補到找零變成整 50（例如 68 元 + 18 元 = 86 -> 118 - 68 = 50）
+            const needFor50 = (due % 50);
+            if (needFor50 > 0 && needFor50 <= 49) candidates.push(needFor50);
+
+            // 方案 C：若 baseBill 為 100 且應收超過 50，補到找回整 100（少見但超商常遇）
+            const tensExtra = (due % 10) + 10;
+            if (tensExtra <= 19) candidates.push(tensExtra);
+
+            extraCoins = candidates[Math.floor(Math.random() * candidates.length)];
+        }
+
+        const coinChips = extraCoins > 0 ? splitIntoCoins(extraCoins) : [];
+        const totalPaid = baseBill + extraCoins;
+        return { totalPaid, chips: [...billChips, ...coinChips] };
+    }
+
+
+    const STEP_NAMES = ['', '步驟 1：清點商品件數', '步驟 2：過點鈔機輸入實收', '步驟 3：開抽屜分類放錢', '步驟 4：看螢幕應找金額', '步驟 5：拿找零核對點清', '步驟 6：交給客人'];
+
+    function updateStepUI() {
+        for (let s = 1; s <= 6; s++) {
+            const btn = document.getElementById(`btn-step-${s}`);
+            if (!btn) continue;
+            let cls = 'step-btn';
+            const isCurrent = (currentStep === 0 && s === 1) ||
+                (currentStep >= 1 && currentStep < 6 && s === currentStep + 1) ||
+                (currentStep === 2 && !paidConfirmed && s === 2);
+            const isDone = s < currentStep || (s === currentStep && !(s === 2 && !paidConfirmed)) || currentStep >= 6;
+            if (isDone && !isCurrent) cls += ' completed';
+            if (isCurrent) cls += ' next-hint';
+            btn.className = cls;
+        }
+        const guide = document.getElementById('step-guide');
+        if (!guide) return;
+        if (currentStep === 0) guide.innerText = `👇 逐件點商品：已點 ${countedItems.size} / 共 ${basketItems.length} 件`;
+        else if (currentStep === 1) guide.innerText = '👇 很好！接著按「步驟 2 過點鈔機」';
+        else if (currentStep === 2 && !paidConfirmed) guide.innerText = '👇 輸入客人給的錢，再按「確認實收」';
+        else if (currentStep === 2) guide.innerText = '👇 很好！接著按「步驟 3 開抽屜分類放錢」';
+        else if (currentStep === 3) guide.innerText = '👇 很好！接著按「步驟 4 看螢幕應找金額」';
+        else if (currentStep === 4) guide.innerText = '👇 做對了！接著按「步驟 5 拿找零核對」';
+        else if (currentStep === 5) guide.innerText = '👇 很好！最後按「步驟 6 交給客人」';
+        else guide.innerText = '🎉 全部完成了，做得很好！';
+    }
+
+    function toggleCountItem(index) {
+        if (currentStep >= 1) {
+            setFeedback('件數已經確認了，慢慢做下一步就好。', 'ok');
+            return;
+        }
+        if (countedItems.has(index)) countedItems.delete(index);
+        else {
+            countedItems.add(index);
+            playScanBeep();
+            if (navigator.vibrate) { try { navigator.vibrate(30); } catch (_) {} }
+        }
+        renderBasket();
+        updateStepUI();
+        if (basketItems.length > 0 && countedItems.size === basketItems.length) {
+            setFeedback(`很好！${basketItems.length} 件都點到了，沒有漏算。`, 'ok');
+        } else {
+            setFeedback(`慢慢點，已點 ${countedItems.size} 件，還有 ${basketItems.length - countedItems.size} 件。`, '');
+        }
+    }
+
+    function nextRound() {
+        document.getElementById('modal-overlay').classList.remove('show');
+        currentStep = 0;
+        paidConfirmed = false;
+        wrongAttempts = 0;
+        clearSisterHint();
+        countHistory = [];
+        resetChangeDrawerState();
+        resetPlaceDrawerState();
+        inputBuffer = '';
+        rewardGivenThisRound = false;
+
+        const count = Math.random() > 0.4 ? 3 : 2;
+        basketItems = [...itemPool].sort(() => Math.random() - 0.5).slice(0, count)
+            .map(i => ({ name: i.name, price: i.price }));
+        countedItems = new Set();
+        renderBasket();
+        refreshCustomerMoney();
+        document.getElementById('amt-paid').innerText = '?';
+        document.getElementById('amt-change').innerText = '--';
+        document.getElementById('round-tag').innerText = `第 ${round} 題`;
+
+        queueCount = (mode === 'challenge' && Math.random() < 0.35) ? 3 : 1;
+        renderQueue();
+
+        document.getElementById('keypad-drawer').classList.remove('open');
+        document.getElementById('card-machine').className = 'visual-card';
+        document.getElementById('machine-text').innerText = '鈔票還沒過點鈔機';
+        document.getElementById('card-cash').className = 'visual-card';
+        document.getElementById('cash-text').innerText = '抽屜未開（NS）';
+
+        updateStepUI();
+        setFeedback('慢慢來，先一件一件點商品喔！', '');
+        round++;
+        startQueueTimer();
+    }
+
+
+    // ===== 掃碼加商品 v2.8（一維條碼＋舊 QR 相容）=====
+    function renderBasket(options = {}) {
+        const scrollToLatest = !!options.scrollToLatest;
+        totalDue = basketItems.reduce((sum, i) => sum + i.price, 0);
+        const posItems = document.getElementById('pos-items');
+        const previousPosScrollTop = posItems.scrollTop || 0;
+        posItems.innerHTML = basketItems
+            .map((i, idx) => `<div class="pos-item-row${countedItems.has(idx) ? ' counted' : ''}" onclick="toggleCountItem(${idx})"><span><span class="count-check">${countedItems.has(idx) ? '☑' : '☐'}</span> ${idx + 1}. ${i.name}</span><span>$${i.price}</span></div>`)
+            .join('') || '<div class="pos-item-row"><span>（購物籃是空的）</span><span>$0</span></div>';
+        const posCount = document.getElementById('pos-count');
+        if (posCount) posCount.innerText = `共 ${basketItems.length} 件`;
+        document.getElementById('amt-total').innerText = `$${totalDue}`;
+        posItems.scrollTop = scrollToLatest ? posItems.scrollHeight : previousPosScrollTop;
+        const box = document.getElementById('basket-box');
+        if (box) {
+            const previousBasketScrollTop = box.scrollTop || 0;
+            box.innerHTML = '<div style="font-weight:900;color:#00695c;">🧺 購物籃</div>' +
+                (basketItems.map(i => `<div class="basket-row"><span>${i.name}</span><span>$${i.price}</span></div>`).join('') ||
+                 '<div class="basket-row"><span>（還沒掃商品）</span><span></span></div>') +
+                `<div class="basket-total"><span>共 ${basketItems.length} 件・小計</span><span>$${totalDue}</span></div>`;
+            box.scrollTop = scrollToLatest ? box.scrollHeight : previousBasketScrollTop;
+        }
+    }
+
+    function refreshCustomerMoney() {
+        const money = generateCustomerMoney(totalDue);
+        expectedPaid = money.totalPaid;
+        customerMoneyPieces = money.chips.flatMap(c =>
+            Array.from({ length: c.count }, () => ({ type: c.type, denom: c.denom })));
+        document.getElementById('money-chips').innerHTML = money.chips
+            .map(c => {
+                const icon = c.type === 'bill' ? '💵' : '🪙';
+                const qty = c.count > 1 ? ` ×${c.count}` : '';
+                return `<span class="money-chip ${c.type}">${icon} $${c.denom}${qty}</span>`;
+            })
+            .join('');
+    }
+
+    // 加/移除商品後：金額重算、客人給的錢重產生、步驟回到步驟1前
+    function afterBasketChange(message, scrollToLatest = false) {
+        currentStep = 0;
+        countedItems = new Set();
+        paidConfirmed = false;
+        wrongAttempts = 0;
+        clearSisterHint();
+        countHistory = [];
+        resetChangeDrawerState();
+        resetPlaceDrawerState();
+        inputBuffer = '';
+        renderBasket({ scrollToLatest });
+        refreshCustomerMoney();
+        document.getElementById('amt-paid').innerText = '?';
+        document.getElementById('amt-change').innerText = '--';
+        document.getElementById('keypad-drawer').classList.remove('open');
+        document.getElementById('card-machine').className = 'visual-card';
+        document.getElementById('machine-text').innerText = '鈔票還沒過點鈔機';
+        document.getElementById('card-cash').className = 'visual-card';
+        document.getElementById('cash-text').innerText = '抽屜未開（NS）';
+        updateStepUI();
+        setFeedback(message, 'ok');
+    }
+
+    function canAddItem() {
+        if (paidConfirmed) {
+            playErrorSound();
+            setFeedback('實收已經確認了，不能再加商品喔！要加請換下一題。', 'warn');
+            const hint = document.getElementById('scan-hint');
+            if (hint) hint.innerText = '⚠️ 實收已確認，不能再加商品。請關閉面板繼續結帳，或換下一題。';
+            return false;
+        }
+        return true;
+    }
+
+    function addItemToBasket(name, price) {
+        if (!canAddItem()) return false;
+        basketItems.push({ name, price });
+        playScanBeep();
+        if (navigator.vibrate) { try { navigator.vibrate(40); } catch (_) {} }
+        afterBasketChange(`很好！${name} 已加入，現在共 ${basketItems.length} 件，請重新逐件清點。`, true);
+        const hint = document.getElementById('scan-hint');
+        if (hint) hint.innerText = `嗶！已加入 ${name} $${price}，可以繼續掃，或按「掃完了，結帳」。`;
+        return true;
+    }
+
+    function removeLastItem() {
+        if (!canAddItem()) return;
+        if (basketItems.length === 0) { playErrorSound(); return; }
+        const removed = basketItems.pop();
+        playClearClick();
+        afterBasketChange(`已移除 ${removed.name}，現在共 ${basketItems.length} 件，請重新逐件清點。`, true);
+    }
+
+    function openScanPanel() {
+        if (!canAddItem()) return;
+        playKeyClick();
+        const grid = document.getElementById('product-grid');
+        grid.innerHTML = itemPool.map(i =>
+            `<button class="product-btn" onclick="addItemToBasket('${i.name}', ${i.price})">${i.name}<span class="p-price">$${i.price}</span></button>`
+        ).join('');
+        renderBasket({ scrollToLatest: true });
+        document.getElementById('scan-hint').innerText = '點下面的商品 = 掃一下，嗶一聲加入購物籃；也可以用相機掃商品條碼卡片。';
+        document.getElementById('scan-overlay').classList.add('show');
+    }
+
+    function closeScanPanel() {
+        stopCameraScan();
+        document.getElementById('scan-overlay').classList.remove('show');
+        renderBasket({ scrollToLatest: true });
+        playKeyClick();
+    }
+
+    function setScanStatus(text) {
+        const el = document.getElementById('scan-status');
+        if (el) el.innerText = text;
+    }
+
+    function stopCameraScan() {
+        scanSession++;
+        pendingScanCode = ''; pendingScanAt = 0;
+        if (zxingControls) { try { zxingControls.stop(); } catch (_) {} zxingControls = null; }
+        if (zxingReader) { try { zxingReader.reset(); } catch (_) {} zxingReader = null; }
+        if (scanDetectorTimer) { clearInterval(scanDetectorTimer); scanDetectorTimer = null; }
+        if (scanWatchdog) { clearTimeout(scanWatchdog); scanWatchdog = null; }
+        scanStarting = false;
+        if (scanStream) {
+            try { scanStream.getTracks().forEach(t => { try { t.stop(); } catch (_) {} }); } catch (_) {}
+            scanStream = null;
+        }
+        const video = document.getElementById('scan-video');
+        if (video) {
+            try { video.pause(); } catch (_) {}
+            try { video.srcObject = null; } catch (_) {}
+            video.removeAttribute('src');
+        }
+        const wrap = document.getElementById('scan-video-wrap');
+        if (wrap) wrap.classList.remove('show');
+        const btn = document.getElementById('scan-cam-btn');
+        if (btn) btn.innerText = '📷 用相機掃條碼';
+    }
+
+    function cameraErrorText(err) {
+        const name = err && err.name ? err.name : 'UnknownError';
+        const friendly = {
+            NotAllowedError: '相機權限被擋住了，請用 Chrome 開啟（不要在 LINE 裡開），並在瀏覽器設定允許相機',
+            SecurityError: '瀏覽器基於安全擋住相機，請用 Chrome 開啟（不要在 LINE 裡開）',
+            NotReadableError: '相機被其他 App 佔用或暫時讀不到，請關閉其他正在用相機的 App 再試',
+            OverconstrainedError: '這台手機不支援要求的相機設定，已自動換其他方式還是打不開',
+            NotFoundError: '找不到可用的相機',
+            AbortError: '相機啟動被中斷，請再按一次'
+        }[name] || '相機打不開，請再按一次';
+        return { name, text: friendly };
+    }
+
+    async function getCameraStreamWithFallback() {
+        // 依序嘗試：後鏡頭 → 任意相機 → 前鏡頭。不指定 width/height，避免部分手機拿到黑畫面。
+        const attempts = [
+            { video: { facingMode: { ideal: 'environment' } } },
+            { video: true },
+            { video: { facingMode: 'user' } }
+        ];
+        let lastErr = null;
+        for (const constraints of attempts) {
+            try {
+                return await navigator.mediaDevices.getUserMedia(constraints);
+            } catch (err) {
+                lastErr = err;
+            }
+        }
+        throw lastErr || new Error('getUserMedia failed');
+    }
+
+    function isVideoFrameBlack(video) {
+        try {
+            if (!video.videoWidth || !video.videoHeight) return false;
+            const canvas = document.createElement('canvas');
+            canvas.width = 32;
+            canvas.height = 24;
+            const ctx = canvas.getContext('2d', { willReadFrequently: true });
+            if (!ctx) return false;
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+            const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+            let total = 0;
+            let count = 0;
+            for (let i = 0; i < data.length; i += 16) {
+                total += (data[i] + data[i + 1] + data[i + 2]) / 3;
+                count++;
+            }
+            return count > 0 && (total / count) < 8;
+        } catch (_) {
+            return false;
+        }
+    }
+
+    function getZXingReaderClass() {
+        const lib = (typeof window !== 'undefined' && (window.ZXing || window.ZXingBrowser)) || null;
+        return lib && lib.BrowserMultiFormatReader ? { lib, Reader: lib.BrowserMultiFormatReader } : null;
+    }
+
+    function makeZXingReader() {
+        const found = getZXingReaderClass();
+        if (!found) return null;
+        let hints = null;
+        try {
+            if (found.lib.DecodeHintType && found.lib.BarcodeFormat) {
+                hints = new Map();
+                hints.set(found.lib.DecodeHintType.POSSIBLE_FORMATS, [
+                    found.lib.BarcodeFormat.CODE_128,
+                    found.lib.BarcodeFormat.EAN_13,
+                    found.lib.BarcodeFormat.EAN_8,
+                    found.lib.BarcodeFormat.UPC_A,
+                    found.lib.BarcodeFormat.CODE_39,
+                    found.lib.BarcodeFormat.QR_CODE
+                ]);
+                hints.set(found.lib.DecodeHintType.TRY_HARDER, true);
+            }
+        } catch (_) { hints = null; }
+        return hints ? new found.Reader(hints, 300) : new found.Reader();
+    }
+
+    // v4.4 只認中間紅框：條碼中心點要在畫面中央區，邊邊的鄰居條碼直接忽略
+    function isInScanROI(points, frameW, frameH) {
+        if (!points || !points.length || !frameW || !frameH) return true; // 沒有座標時不擋，靠連讀兩次把關
+        let sx = 0, sy = 0, n = 0;
+        for (const pt of points) {
+            const x = typeof pt.getX === 'function' ? pt.getX() : pt.x;
+            const y = typeof pt.getY === 'function' ? pt.getY() : pt.y;
+            if (Number.isFinite(x) && Number.isFinite(y)) { sx += x; sy += y; n++; }
+        }
+        if (!n) return true;
+        const cx = (sx / n) / frameW, cy = (sy / n) / frameH;
+        return cx >= 0.12 && cx <= 0.88 && cy >= 0.20 && cy <= 0.80;
+    }
+
+    function onScannedRaw(raw, points, frameW, frameH) {
+        const code = String(raw || '').trim();
+        if (!code) return;
+        if (!isInScanROI(points, frameW, frameH)) {
+            setScanStatus('把條碼放在中間紅框，一次只掃一張喔');
+            return;
+        }
+        const now = Date.now();
+        if (code === lastScanCode && now - lastScanAt < 2000) return; // 剛加入的冷卻，避免重複加
+        // v4.4 連讀兩次確認：第一次先記下，1.5 秒內再讀到同一個才加入
+        if (code === pendingScanCode && now - pendingScanAt < 1500) {
+            pendingScanCode = ''; pendingScanAt = 0;
+            lastScanCode = code; lastScanAt = now;
+            handleScannedCode(code);
+            return;
+        }
+        pendingScanCode = code; pendingScanAt = now;
+        const item = itemByCode[code];
+        setScanStatus(item ? ('看到「' + item.name + '」，保持一下確認…') : '看到條碼，保持一下確認…');
+    }
+
+    function armScanWatchdog(video, hint, btn, wrap) {
+        if (scanWatchdog) clearTimeout(scanWatchdog);
+        scanWatchdog = setTimeout(() => {
+            if (!scanStream && !zxingReader) return;
+            if (!video.videoWidth || video.videoWidth === 0) {
+                setScanStatus('⚠️ 相機沒有畫面，請再按一次「用相機掃條碼」');
+                hint.innerText = '⚠️ 相機沒有畫面，請再按一次「用相機掃條碼」重新啟動；也請檢查其他 App 有沒有佔用相機。還是不行就直接點下面的商品。';
+                if (btn) btn.innerText = '📷 再按一次開啟相機';
+                stopCameraScan();
+                if (wrap) wrap.classList.add('show');
+                setScanStatus('⚠️ 相機沒有畫面，請再按一次');
+            } else if (isVideoFrameBlack(video)) {
+                setScanStatus('⚠️ 畫面黑黑的，檢查鏡頭');
+                hint.innerText = '⚠️ 相機有開啟但畫面黑黑的：請檢查鏡頭有沒有被遮住，其他 App（相機、LINE、視訊）有沒有佔用相機，關掉後再按一次「用相機掃條碼」。也可以直接點下面的商品練習！';
+            }
+        }, 3000);
+    }
+
+    async function startZXingScan(video, hint, btn, wrap, session) {
+        // ZXing 連續掃描：Android Chrome 與 iPhone Safari 都可掃一維條碼 + QR。
+        // 依序嘗試 decodeFromVideoDevice（後鏡頭）→ 任意相機 → 前鏡頭，不指定解析度。
+        const attempts = [
+            reader => reader.decodeFromVideoDevice(undefined, video, onZXingResult),
+            reader => reader.decodeFromConstraints({ video: true }, video, onZXingResult),
+            reader => reader.decodeFromConstraints({ video: { facingMode: 'user' } }, video, onZXingResult)
+        ];
+        function onZXingResult(result, err) {
+            if (session !== scanSession) return;
+            if (result) {
+                let pts = null;
+                try { pts = typeof result.getResultPoints === 'function' ? result.getResultPoints() : null; } catch (_) {}
+                onScannedRaw(typeof result.getText === 'function' ? result.getText() : result.text, pts, video.videoWidth, video.videoHeight);
+            }
+            // NotFound/Checksum/Format 是掃描中正常錯誤，忽略不提示
+        }
+        let lastErr = null;
+        for (const attempt of attempts) {
+            if (session !== scanSession) return false;
+            const reader = makeZXingReader();
+            if (!reader) return false;
+            zxingReader = reader;
+            try {
+                const controls = await Promise.race([
+                    attempt(reader),
+                    new Promise((_, reject) => setTimeout(() => {
+                        const e = new Error('camera start timeout'); e.name = 'TimeoutError'; reject(e);
+                    }, 7000))
+                ]);
+                if (session !== scanSession) { try { reader.reset(); } catch (_) {} return false; }
+                zxingControls = controls && typeof controls.stop === 'function' ? controls : null;
+                scanStream = video.srcObject || scanStream;
+                // ZXing attach 後確保立刻播放（iOS 需 muted+playsinline+autoplay）
+                video.muted = true; video.playsInline = true; video.autoplay = true;
+                try { await video.play(); } catch (_) {}
+                scanStream = video.srcObject || scanStream;
+                return true;
+            } catch (err) {
+                lastErr = err;
+                try { reader.reset(); } catch (_) {}
+                if (zxingReader === reader) zxingReader = null;
+                zxingControls = null;
+            }
+        }
+        throw lastErr || new Error('ZXing camera failed');
+    }
+
+    async function startBarcodeDetectorScan(video, hint, btn, wrap, session) {
+        // 備援：瀏覽器內建 BarcodeDetector（Android Chrome）
+        let detector = null;
+        try {
+            detector = new BarcodeDetector({ formats: ['code_128', 'ean_13', 'ean_8', 'upc_a', 'code_39', 'qr_code'] });
+        } catch (_) {
+            try { detector = new BarcodeDetector({ formats: ['qr_code'] }); } catch (_) { detector = null; }
+        }
+        if (!detector) return false;
+        scanStream = await getCameraStreamWithFallback();
+        if (session !== scanSession) { try { scanStream.getTracks().forEach(t => t.stop()); } catch (_) {} scanStream = null; return false; }
+        video.muted = true; video.playsInline = true; video.autoplay = true;
+        video.setAttribute('autoplay', ''); video.setAttribute('playsinline', ''); video.setAttribute('muted', '');
+        video.srcObject = scanStream;
+        try { await video.play(); } catch (_) {
+            await new Promise(r => setTimeout(r, 300));
+            try { await video.play(); } catch (_) {}
+        }
+        if (scanDetectorTimer) clearInterval(scanDetectorTimer);
+        scanDetectorTimer = setInterval(async () => {
+            if (!scanStream || !video.videoWidth) return;
+            try {
+                const codes = await detector.detect(video);
+                for (const code of codes) {
+                    let pts = code.cornerPoints || null;
+                    if (!pts && code.boundingBox) {
+                        const b = code.boundingBox;
+                        pts = [{ x: b.x + b.width / 2, y: b.y + b.height / 2 }];
+                    }
+                    onScannedRaw(code.rawValue, pts, video.videoWidth, video.videoHeight);
+                }
+            } catch (_) {}
+        }, 350);
+        return true;
+    }
+
+    async function startCameraScan() {
+        const hint = document.getElementById('scan-hint');
+        const wrap = document.getElementById('scan-video-wrap');
+        const video = document.getElementById('scan-video');
+        const btn = document.getElementById('scan-cam-btn');
+        if (scanStarting) return;
+        if (scanStream || zxingReader) stopCameraScan();
+        const session = ++scanSession;
+        if (wrap) wrap.classList.add('show');
+        setScanStatus('📷 相機啟動中…請允許相機權限');
+        if (btn) btn.innerText = '📷 相機啟動中…';
+        hint.innerText = '相機啟動中…如果跳出權限視窗，請按「允許」。';
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            setScanStatus('⚠️ 這個瀏覽器不支援相機');
+            hint.innerText = '⚠️ 這台手機/瀏覽器不支援相機掃碼，沒關係，直接點下面的商品一樣可以練習！（LINE 裡面開常常被擋，請用 Chrome 或 Safari 開）';
+            if (btn) btn.innerText = '📷 用相機掃條碼';
+            playErrorSound();
+            return;
+        }
+        scanStarting = true;
+        try {
+            video.muted = true; video.playsInline = true; video.autoplay = true;
+            video.setAttribute('autoplay', ''); video.setAttribute('playsinline', ''); video.setAttribute('muted', '');
+            let started = false;
+            let zxingErr = null;
+            if (getZXingReaderClass()) {
+                try {
+                    started = await startZXingScan(video, hint, btn, wrap, session);
+                } catch (err) {
+                    zxingErr = err;
+                    started = false;
+                }
+            }
+            if (!started && session === scanSession && 'BarcodeDetector' in window) {
+                // ZXing 失敗或 CDN 沒載入時，改用瀏覽器內建辨識
+                try { started = await startBarcodeDetectorScan(video, hint, btn, wrap, session); }
+                catch (err) { if (!zxingErr) zxingErr = err; }
+            }
+            scanStarting = false;
+            if (session !== scanSession) return;
+            if (!started) {
+                if (!getZXingReaderClass() && !('BarcodeDetector' in window)) {
+                    setScanStatus('⚠️ 掃碼程式載入失敗');
+                    hint.innerText = '⚠️ 掃碼程式載入失敗（可能是網路問題），沒關係，直接點下面的商品一樣可以練習！';
+                } else if (zxingErr) {
+                    const info = cameraErrorText(zxingErr);
+                    setScanStatus('⚠️ 相機打不開（' + info.name + '）');
+                    hint.innerText = '⚠️ ' + info.text + '（錯誤：' + info.name + '）。也可以直接點下面的商品練習！';
+                } else {
+                    setScanStatus('⚠️ 相機打不開，請再按一次');
+                    hint.innerText = '⚠️ 相機打不開，請再按一次「用相機掃條碼」；還是不行就直接點下面的商品。';
+                }
+                if (btn) btn.innerText = '📷 再按一次開啟相機';
+                playErrorSound();
+                return;
+            }
+            if (btn) btn.innerText = '📷 相機掃描中…對準商品條碼';
+            setScanStatus('✅ 相機已開啟，把條碼放在中間紅框');
+            hint.innerText = '相機已開啟，條碼印出來或用另一台手機／電腦螢幕顯示，距離約 15–25 公分、亮度調高，條碼橫放在中間紅框、紅線位置，一次只掃一張、其他卡片移開，掃到會嗶一聲自動加入。';
+            armScanWatchdog(video, hint, btn, wrap);
+        } catch (err) {
+            scanStarting = false;
+            const info = cameraErrorText(err);
+            stopCameraScan();
+            if (wrap) wrap.classList.add('show');
+            setScanStatus('⚠️ 相機打不開（' + info.name + '）');
+            hint.innerText = '⚠️ ' + info.text + '（錯誤：' + info.name + '）。也可以直接點下面的商品練習！';
+            playErrorSound();
+        }
+    }
+
+    function handleScannedCode(raw) {
+        const code = String(raw || '').trim();
+        // v2.8 一維條碼：數字編號 4710001~4710024 查對照表
+        const item = itemByCode[code];
+        if (item) {
+            addItemToBasket(item.name, item.price);
+            return;
+        }
+        // 舊版 QR 相容：FM|商品名|價格
+        const parts = code.split('|');
+        if (parts.length === 3 && parts[0] === 'FM') {
+            const price = parseInt(parts[2], 10);
+            if (parts[1] && Number.isFinite(price) && price > 0) {
+                addItemToBasket(parts[1], price);
+                return;
+            }
+        }
+        playErrorSound();
+        document.getElementById('scan-hint').innerText = '⚠️ 這個條碼不是練習商品卡（' + code + '），請掃商品條碼卡片，或點下面的商品。';
+    }
+
+    // ===== v3.5 陪數輔助：不幫她填入，只陪她一張一張、一顆一顆點 =====
+    // 依已點的面額，算出客人錢裡哪幾張/哪幾顆已打勾（退回/重新數自動取消）
+    function countedPieceIndexes() {
+        const used = new Set();
+        for (const denom of countHistory) {
+            const idx = customerMoneyPieces.findIndex((piece, i) => piece.denom === denom && !used.has(i));
+            if (idx >= 0) used.add(idx);
+        }
+        return used;
+    }
+
+    function renderCountingHelp() {
+        const total = countHistory.reduce((sum, d) => sum + d, 0);
+        document.getElementById('count-total').innerText = `現在數到：$${total}`;
+        document.getElementById('count-history').innerText = countHistory.length
+            ? countHistory.map(d => `$${d}`).join(' ＋ ')
+            : '還沒開始點，慢慢來。';
+        const checked = countedPieceIndexes();
+        const piecesEl = document.getElementById('customer-money-pieces');
+        if (piecesEl) {
+            piecesEl.innerHTML = customerMoneyPieces.map((piece, i) => {
+                const icon = piece.type === 'bill' ? '💵' : '🪙';
+                return `<span class="customer-money-piece ${piece.type}${checked.has(i) ? ' checked' : ''}">${icon} $${piece.denom}</span>`;
+            }).join('') || '<span class="customer-money-piece coin">（客人還沒給錢）</span>';
+        }
+        const remainingEl = document.getElementById('customer-money-remaining');
+        if (remainingEl) {
+            const remaining = customerMoneyPieces.length - checked.size;
+            remainingEl.innerText = customerMoneyPieces.length === 0 ? ''
+                : remaining > 0 ? `還剩 ${remaining} 個沒數，慢慢來`
+                : '✓ 上面的錢全部打勾了';
+        }
+        return total;
+    }
+
+    function openCountingHelp() {
+        countHistory = [];
+        renderCountingHelp();
+        document.getElementById('count-help-msg').innerText = '';
+        document.getElementById('count-help-overlay').classList.add('show');
+        playKeyClick();
+    }
+
+    function closeCountingHelp() {
+        document.getElementById('count-help-overlay').classList.remove('show');
+        playKeyClick();
+    }
+
+    function tapDenom(denom) {
+        const checkedBefore = countedPieceIndexes();
+        const hasRemaining = customerMoneyPieces.some((piece, i) => piece.denom === denom && !checkedBefore.has(i));
+        if (customerMoneyPieces.length > 0 && !hasRemaining) {
+            playErrorSound();
+            document.getElementById('count-help-msg').innerText = `客人沒有給 $${denom} 喔，看上面還沒打勾的，慢慢點。`;
+            return;
+        }
+        countHistory.push(denom);
+        if (denom >= 100) playBillCounterSound(); else playCoinSound(0);
+        if (navigator.vibrate) { try { navigator.vibrate(30); } catch (_) {} }
+        const total = renderCountingHelp();
+        const allCounted = customerMoneyPieces.length > 0 && countedPieceIndexes().size === customerMoneyPieces.length;
+        document.getElementById('count-help-msg').innerText = allCounted
+            ? `🎉 全部數完了，一共 $${total}！按下面「數好了，自己輸入」，慢慢打這個數字。`
+            : `很好，現在數到 $${total}，繼續慢慢點上面還沒打勾的。`;
+    }
+
+    function undoDenom() {
+        countHistory.pop();
+        playClearClick();
+        renderCountingHelp();
+        document.getElementById('count-help-msg').innerText = '沒關係，退回一個，慢慢來。';
+    }
+
+    function clearDenom() {
+        countHistory = [];
+        playClearClick();
+        renderCountingHelp();
+        document.getElementById('count-help-msg').innerText = '好，我們從頭慢慢數：先紙鈔，再硬幣。';
+    }
+
+    function finishCountingHelp() {
+        const total = renderCountingHelp();
+        if (total !== expectedPaid) {
+            playErrorSound();
+            document.getElementById('count-help-msg').innerText = '和客人給的錢還不一樣喔。沒關係，再一張一張、一顆一顆點一次，慢慢來。';
+            return;
+        }
+        document.getElementById('count-help-overlay').classList.remove('show');
+        playConfirmBeep();
+        if (currentStep >= 2 && !paidConfirmed) {
+            document.getElementById('keypad-drawer').classList.add('open');
+            setFeedback(`很好！你數到 $${total}。現在自己慢慢輸入這個數字，再按確認實收。`, 'ok');
+        } else {
+            setFeedback(`很好！你數到 $${total}。照步驟慢慢來喔！`, 'ok');
+        }
+    }
+
+    function handleWrongAmount(message) {
+        wrongAttempts++;
+        playErrorSound();
+        playWrongAmountVoice();
+        if (wrongAttempts >= 2) {
+            showSisterHint();
+            setFeedback('沒關係，我們一起慢慢數。先數紙鈔，再數硬幣。需要幫忙也可以呼叫姊姊喔。', 'help');
+            openCountingHelp();
+            document.getElementById('count-help-msg').innerText = '我們一起數：先紙鈔，再硬幣，50 的先、10 的再來。需要幫忙也可以呼叫姊姊喔。';
+        } else {
+            setFeedback(message + ' 先數紙鈔，再數硬幣，50 的先、10 的再來，慢慢重數一次。', 'warn');
+        }
+    }
+
+    function openKeypad() {
+        if (currentStep < 2) {
+            playErrorSound();
+            registerStepWrong(currentStep < 1 ? '沒關係，慢慢來。先清點商品件數喔！' : '很好！先按「步驟 2：過點鈔機」再輸入實收喔！');
+            return;
+        }
+        playKeyClick();
+        document.getElementById('keypad-drawer').classList.add('open');
+    }
+
+    function closeKeypad() {
+        document.getElementById('keypad-drawer').classList.remove('open');
+    }
+
+    function keyPress(digit) {
+        if (inputBuffer.length >= 5) return;
+        playKeyClick();
+        inputBuffer += digit;
+        document.getElementById('amt-paid').innerText = `$${inputBuffer}`;
+    }
+
+    function keyClear() {
+        playClearClick();
+        inputBuffer = '';
+        document.getElementById('amt-paid').innerText = '?';
+    }
+
+    function confirmPaid() {
+        const entered = parseInt(inputBuffer, 10);
+        if (Number.isNaN(entered)) {
+            playErrorSound();
+            playWrongAmountVoice();
+            setFeedback('沒關係，慢慢來。先輸入客人給的金額，再按確認喔！', 'warn');
+            return;
+        }
+        if (entered < totalDue) {
+            handleWrongAmount(`慢慢來，實收 $${entered} 比應收 $${totalDue} 少。`);
+            return;
+        }
+        if (entered !== expectedPaid) {
+            handleWrongAmount(`沒關係，你輸入 $${entered}，和客人給的錢不一樣。`);
+            return;
+        }
+
+        paidConfirmed = true;
+        wrongAttempts = 0;
+        clearSisterHint();
+        playConfirmBeep();
+        closeKeypad();
+        const change = entered - totalDue;
+        document.getElementById('amt-paid').innerText = `$${entered}`;
+        document.getElementById('amt-change').innerText = `$${change}`;
+        document.getElementById('card-cash').className = 'visual-card';
+        document.getElementById('cash-text').innerText = '抽屜還沒開，準備分類放錢';
+        updateStepUI();
+        setFeedback(`很好！實收 $${entered} 正確。接著把錢分類放進抽屜。`, 'ok');
+    }
+
+
+    // ===== v4.2 第5步真錢櫃抽屜找零：自己拿、錯兩次才提示 =====
+    function changeDueAmount() { return Math.max(0, expectedPaid - totalDue); }
+    function changeTakenTotal() { return changeTaken.reduce((sum, d) => sum + d, 0); }
+    // 貪婪拆分應找金額（提示用）：1000/500/100/50/10/5/1
+    function breakdownChange(amount) {
+        const denoms = [1000, 500, 100, 50, 10, 5, 1];
+        const pieces = [];
+        let rest = Math.max(0, Math.floor(amount));
+        for (const d of denoms) { while (rest >= d) { pieces.push(d); rest -= d; } }
+        return pieces;
+    }
+    function speakGentle(text) {
+        // 輔助語音：有就唸、沒有也不影響練習（主要提醒靠文字與 wrong.mp3）
+        if (!('speechSynthesis' in window)) return;
+        try {
+            const utter = new SpeechSynthesisUtterance(text);
+            utter.lang = 'zh-TW'; utter.rate = 0.92; utter.pitch = 1.05; utter.volume = 1.0;
+            const voices = window.speechSynthesis.getVoices();
+            const zh = voices.find(v => v.lang && v.lang.toLowerCase() === 'zh-tw')
+                || voices.find(v => v.lang && v.lang.toLowerCase().startsWith('zh'));
+            if (zh) utter.voice = zh;
+            if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+                window.speechSynthesis.cancel();
+                setTimeout(() => { try { window.speechSynthesis.speak(utter); } catch (_) {} }, 200);
+            } else window.speechSynthesis.speak(utter);
+        } catch (_) {}
+    }
+    function playDrawerBell() {
+        toneAt(1568, 0.45, { type: 'sine', volume: 0.13 });
+        toneAt(2093, 0.35, { type: 'sine', volume: 0.07 });
+    }
+    function resetChangeDrawerState() {
+        changeTaken = []; changeWrongAttempts = 0;
+        changeHintPieces = []; changeHintChecked = new Set();
+        const overlay = document.getElementById('change-drawer-overlay');
+        if (overlay) overlay.classList.remove('show');
+        const hint = document.getElementById('change-hint');
+        if (hint) hint.classList.remove('show');
+    }
+    function renderChangeDrawer() {
+        const due = changeDueAmount();
+        const taken = changeTakenTotal();
+        document.getElementById('change-due-amt').innerText = `$${due}`;
+        document.getElementById('change-taken-amt').innerText = `$${taken}`;
+        document.getElementById('taken-pieces').innerHTML = changeTaken.length
+            ? changeTaken.map(d => `<span class="taken-piece">${d >= 100 ? '💵' : '🪙'} $${d}</span>`).join('')
+            : '<span style="font-weight:800;color:#78909c;">還沒拿，慢慢來</span>';
+        return { due, taken };
+    }
+    function openChangeDrawer() {
+        const { due } = renderChangeDrawer();
+        const drawer = document.getElementById('cash-drawer');
+        if (drawer) { drawer.style.animation = 'none'; void drawer.offsetWidth; drawer.style.animation = ''; }
+        document.getElementById('change-drawer-overlay').classList.add('show');
+        playCashDrawerSound();
+        playDrawerBell();
+        if (navigator.vibrate) { try { navigator.vibrate(40); } catch (_) {} }
+        const msg = due === 0
+            ? '不用找零喔！直接按下面「核對好了，交給客人」就好。'
+            : `慢慢拿找零，應找 $${due}。拿好再按核對喔。`;
+        document.getElementById('change-msg').innerText = msg;
+        speakGentle(due === 0 ? '不用找零喔，慢慢來。' : '慢慢拿找零，拿好再核對喔。');
+    }
+    function closeChangeDrawer() {
+        document.getElementById('change-drawer-overlay').classList.remove('show');
+        playKeyClick();
+        setFeedback('抽屜先關起來沒關係，準備好再按「步驟 5 拿找零核對」，慢慢來。', '');
+    }
+    function tapChangeDenom(denom) {
+        changeTaken.push(denom);
+        if (denom >= 100) playBillCounterSound(); else playCoinSound(0);
+        if (navigator.vibrate) { try { navigator.vibrate(30); } catch (_) {} }
+        const { due, taken } = renderChangeDrawer();
+        document.getElementById('change-msg').innerText = taken === due
+            ? `很好，現在拿到 $${taken}。再看一次應找，沒問題就按核對。`
+            : `很好，現在拿到 $${taken}，應找 $${due}，慢慢拿。`;
+    }
+    function undoChangeDenom() {
+        changeTaken.pop();
+        playClearClick();
+        renderChangeDrawer();
+        document.getElementById('change-msg').innerText = '沒關係，退回一個，慢慢來。';
+    }
+    function clearChangeDenom() {
+        changeTaken = [];
+        playClearClick();
+        renderChangeDrawer();
+        document.getElementById('change-msg').innerText = '好，全部放回去，我們重新慢慢拿。';
+    }
+    function showChangeHint() {
+        changeHintPieces = breakdownChange(changeDueAmount());
+        changeHintChecked = new Set();
+        renderChangeHint();
+        document.getElementById('change-hint').classList.add('show');
+        const hint = document.getElementById('change-hint');
+        if (hint && hint.scrollIntoView) hint.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+    function renderChangeHint() {
+        document.getElementById('hint-pieces').innerHTML = changeHintPieces.map((d, i) =>
+            `<button class="hint-piece${d < 100 ? ' coin' : ''}${changeHintChecked.has(i) ? ' checked' : ''}" onclick="tapChangeHintPiece(${i})">${d >= 100 ? '💵' : '🪙'} $${d}</button>`
+        ).join('') || '<span style="font-weight:900;color:#5d4037;">不用找零</span>';
+        const allChecked = changeHintPieces.length > 0 && changeHintChecked.size === changeHintPieces.length;
+        document.getElementById('btn-hint-back').disabled = !allChecked;
+    }
+    function tapChangeHintPiece(index) {
+        if (changeHintChecked.has(index)) changeHintChecked.delete(index);
+        else {
+            changeHintChecked.add(index);
+            const d = changeHintPieces[index];
+            if (d >= 100) playBillCounterSound(); else playCoinSound(0);
+        }
+        renderChangeHint();
+    }
+    function backToChangeDrawer() {
+        // 提示只陪她看組合，不自動填入已拿；回抽屜自己拿
+        document.getElementById('change-hint').classList.remove('show');
+        changeWrongAttempts = 0;
+        renderChangeDrawer();
+        document.getElementById('change-msg').innerText = '很好，現在回抽屜，照剛剛的組合自己慢慢拿。拿錯可以用退回一個。';
+        speakGentle('很好，照剛剛的組合，慢慢拿喔。');
+    }
+    function confirmChange() {
+        const { due, taken } = renderChangeDrawer();
+        if (taken !== due) {
+            changeWrongAttempts++;
+            playErrorSound();
+            playWrongAmountVoice();
+            if (changeWrongAttempts >= 2) {
+                document.getElementById('change-msg').innerText = '沒關係，我們一起看正確的組合，慢慢來，不用緊張。';
+                showChangeHint();
+            } else {
+                document.getElementById('change-msg').innerText = `金額不對喔，現在拿到 $${taken}，應找 $${due}。再看一次應找的錢，慢慢來。`;
+            }
+            return;
+        }
+        // 核對正確：關抽屜、完成步驟5、進到步驟6
+        document.getElementById('change-drawer-overlay').classList.remove('show');
+        document.getElementById('change-hint').classList.remove('show');
+        changeWrongAttempts = 0;
+        playCoinSound(0);
+        playConfirmBeep();
+        currentStep = 5;
+        clearSisterHint();
+        document.getElementById('card-cash').className = 'visual-card done';
+        document.getElementById('cash-text').innerText = due === 0 ? '✅ 不用找零，核對無誤' : `✅ 找零 $${due} 核對無誤`;
+        updateStepUI();
+        setFeedback(due === 0 ? '很好！不用找零，交給客人囉。' : `找零正確，很棒！$${due} 點清了，交給客人囉。`, 'ok');
+        speakGentle('找零正確，很棒。');
+    }
+
+
+    // ===== v4.3 第3步開抽屜分類放錢：逐張逐顆自己放 =====
+    function resetPlaceDrawerState() {
+        placeIndex = 0; placeWrongAttempts = 0; placeCompleting = false;
+        const overlay = document.getElementById('place-drawer-overlay');
+        if (overlay) overlay.classList.remove('show');
+    }
+    function renderPlaceDrawer() {
+        const pieces = customerMoneyPieces;
+        const current = pieces[placeIndex];
+        document.getElementById('place-prompt').innerText = current
+            ? `先放 $${current.denom}，點抽屜裡 $${current.denom} 的格子`
+            : '都放好了，很棒！';
+        document.getElementById('place-pieces').innerHTML = pieces.map((piece, i) =>
+            `<span class="place-piece${piece.denom < 100 ? ' coin' : ''}${i < placeIndex ? ' done' : ''}${i === placeIndex ? ' current' : ''}">${piece.denom >= 100 ? '💵' : '🪙'} $${piece.denom}</span>`
+        ).join('') || '<span style="font-weight:800;color:#78909c;">沒有要放的錢</span>';
+        document.getElementById('place-progress').innerText = pieces.length
+            ? `已放 ${Math.min(placeIndex, pieces.length)} / 共 ${pieces.length} 張・顆`
+            : '';
+        document.querySelectorAll('#place-cash-drawer .drawer-slot').forEach(slot => {
+            const isHint = !!current && placeWrongAttempts >= 2 && Number(slot.dataset.denom) === current.denom;
+            slot.classList.toggle('hint-glow', isHint);
+        });
+        return current;
+    }
+    function openPlaceDrawer() {
+        renderPlaceDrawer();
+        const drawer = document.getElementById('place-cash-drawer');
+        if (drawer) { drawer.style.animation = 'none'; void drawer.offsetWidth; drawer.style.animation = ''; }
+        document.getElementById('place-drawer-overlay').classList.add('show');
+        playCashDrawerSound();
+        playDrawerBell();
+        if (navigator.vibrate) { try { navigator.vibrate(40); } catch (_) {} }
+        const current = customerMoneyPieces[placeIndex];
+        document.getElementById('place-msg').innerText = current
+            ? `慢慢放，先放 $${current.denom}。放錯沒關係，不用緊張。`
+            : '都放好了，很棒！';
+        speakGentle(current ? `慢慢放，先放 ${current.denom} 元。` : '都放好了，很棒。');
+        if (!current) completePlaceDrawer();
+    }
+    function closePlaceDrawer() {
+        document.getElementById('place-drawer-overlay').classList.remove('show');
+        playKeyClick();
+        setFeedback('抽屜先關起來沒關係，準備好再按「步驟 3 開抽屜分類放錢」，放好的會記著，慢慢來。', '');
+    }
+    function tapPlaceDenom(denom) {
+        if (placeCompleting) return;
+        const current = customerMoneyPieces[placeIndex];
+        if (!current) { completePlaceDrawer(); return; }
+        if (denom !== current.denom) {
+            placeWrongAttempts++;
+            playErrorSound();
+            playWrongAmountVoice();
+            if (navigator.vibrate) { try { navigator.vibrate(60); } catch (_) {} }
+            renderPlaceDrawer();
+            document.getElementById('place-msg').innerText = placeWrongAttempts >= 2
+                ? `這一格不是喔，再看一次金額，慢慢來。亮亮的那一格就是 $${current.denom} 喔。`
+                : '這一格不是喔，再看一次金額，慢慢來。';
+            return;
+        }
+        if (denom >= 100) playBillCounterSound(); else playCoinSound(0);
+        if (navigator.vibrate) { try { navigator.vibrate(30); } catch (_) {} }
+        placeIndex++;
+        placeWrongAttempts = 0;
+        const next = renderPlaceDrawer();
+        if (next) {
+            document.getElementById('place-msg').innerText = `很好！$${denom} 放對了。接著放 $${next.denom}，慢慢來。`;
+        } else {
+            document.getElementById('place-msg').innerText = '都放好了，很棒！';
+            placeCompleting = true;
+            setTimeout(completePlaceDrawer, 700);
+        }
+    }
+    function completePlaceDrawer() {
+        placeCompleting = false;
+        document.getElementById('place-drawer-overlay').classList.remove('show');
+        playConfirmBeep();
+        currentStep = 3;
+        clearSisterHint();
+        document.getElementById('card-cash').className = 'visual-card drawer-open';
+        document.getElementById('cash-text').innerText = `🗄️ 抽屜已開！$${expectedPaid} 分類放好`;
+        updateStepUI();
+        setFeedback('都放好了，很棒！客人給的錢分類放進抽屜了，接著看螢幕應找金額。', 'ok');
+        speakGentle('都放好了，很棒。');
+    }
+
+    function pressStep(stepNum) {
+        const btn = document.getElementById(`btn-step-${stepNum}`);
+        if (stepNum <= currentStep && !(stepNum === 2 && currentStep === 2 && !paidConfirmed)) return;
+
+        if (stepNum !== currentStep + 1 && !(stepNum === 2 && currentStep === 2 && !paidConfirmed)) {
+            playErrorSound();
+            btn.classList.add('shake');
+            setTimeout(() => btn.classList.remove('shake'), 350);
+            registerStepWrong(`沒關係，慢慢來。先做「${STEP_NAMES[currentStep + 1]}」喔！`);
+            return;
+        }
+
+        if (stepNum === 1 && countedItems.size < basketItems.length) {
+            playErrorSound();
+            btn.classList.add('shake');
+            setTimeout(() => btn.classList.remove('shake'), 350);
+            registerStepWrong(`慢慢點，還有 ${basketItems.length - countedItems.size} 件沒有點到，不要漏算喔！`);
+            updateStepUI();
+            return;
+        }
+
+        if (stepNum >= 3 && !paidConfirmed) {
+            playErrorSound();
+            if (currentStep >= 2) openKeypad();
+            registerStepWrong('慢慢來，先輸入客人給的金額並按「確認實收」喔！');
+            return;
+        }
+
+        // v4.3 步驟3：先滑出錢櫃抽屜逐張逐顆分類放錢，全部放好才算完成（completePlaceDrawer 設 currentStep=3）
+        if (stepNum === 3) {
+            clearSisterHint();
+            openPlaceDrawer();
+            return;
+        }
+
+        // v4.2 步驟5：先滑出錢櫃抽屜自己拿找零，核對正確才算完成（confirmChange 設 currentStep=5）
+        if (stepNum === 5) {
+            clearSisterHint();
+            openChangeDrawer();
+            return;
+        }
+
+        currentStep = stepNum;
+        clearSisterHint();
+        updateStepUI();
+
+        if (stepNum === 1) {
+            playConfirmBeep();
+            updateStepUI();
+            setFeedback(`很好！${basketItems.length} 件都清點好了，沒有漏算。`, 'ok');
+        } else if (stepNum === 2) {
+            playBillCounterSound();
+            document.getElementById('card-machine').classList.add('done');
+            document.getElementById('machine-text').innerText = '✅ 已過點鈔機確認！';
+            openKeypad();
+            updateStepUI();
+            setFeedback('做得好！慢慢輸入客人給的實收金額。', 'ok');
+        } else if (stepNum === 3) {
+            playCashDrawerSound();
+            document.getElementById('card-cash').className = 'visual-card drawer-open';
+            document.getElementById('cash-text').innerText = `🗄️ 抽屜已開！$${expectedPaid} 分類放好`;
+            updateStepUI();
+            setFeedback('很好！客人給的錢分類放進抽屜了。', 'ok');
+        } else if (stepNum === 4) {
+            playConfirmBeep();
+            updateStepUI();
+            setFeedback(`做對了！螢幕顯示應找 $${expectedPaid - totalDue}，慢慢從抽屜拿出來。`, 'ok');
+        } else if (stepNum === 5) {
+            playCoinSound(0);
+            document.getElementById('card-cash').className = 'visual-card done';
+            document.getElementById('cash-text').innerText = `✅ 找零 $${expectedPaid - totalDue} 核對無誤`;
+            updateStepUI();
+            setFeedback(`很好！找零 $${expectedPaid - totalDue} 點清了，交給客人囉。`, 'ok');
+        } else if (stepNum === 6) {
+            stopQueueTimer();
+            stopQueueAlarm();
+            playTransactionCompleteSound();
+            score += 10;
+            document.getElementById('score-val').innerText = score;
+            updateStepUI();
+            const change = expectedPaid - totalDue;
+            showModal('🎉⭐', '太棒了！做得很好！', `共 ${basketItems.length} 件、實收 $${expectedPaid}、找零 $${change}\n6 個步驟全部完成！+10 分`);
+        }
+    }
+
+    function callSister() {
+        speakSupportPhrase();
+        clearSisterHint();
+
+        if (queueCount > 1) {
+            const wasBusy = queueCount >= 3;
+            queueCount -= 1;
+            renderQueue();
+
+            if (wasBusy && !rewardGivenThisRound) {
+                rewardGivenThisRound = true;
+                score += 10;
+                document.getElementById('score-val').innerText = score;
+                setFeedback(`叫支援是正確的，很棒！姊姊來了，排隊減 1 人（剩 ${queueCount} 人），+10 分！`, 'ok');
+            } else {
+                setFeedback(`叫支援是正確的，很棒！姊姊來支援了，排隊減 1 人（剩 ${queueCount} 人）。`, 'ok');
+            }
+        } else {
+            setFeedback('叫支援是正確的，很棒！已唸出「姊姊，這邊需要支援！」遇到不會叫姊姊就對了。', 'ok');
+        }
+    }
+
+    function showModal(emoji, title, text) {
+        document.getElementById('modal-emoji').innerText = emoji;
+        document.getElementById('modal-title').innerText = title;
+        document.getElementById('modal-text').innerText = text;
+        document.getElementById('modal-overlay').classList.add('show');
+    }
+
+    function setFeedback(text, type) {
+        const el = document.getElementById('feedback');
+        el.className = 'feedback-box' + (type ? ` ${type}` : '');
+        el.innerText = text;
+    }
+
+    function resetAll() {
+        playKeyClick();
+        score = 0;
+        round = 1;
+        document.getElementById('score-val').innerText = 0;
+        nextRound();
+    }
+
+    nextRound();
+</script>
+
+</body>
+</html>
