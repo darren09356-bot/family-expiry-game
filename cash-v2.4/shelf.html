@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>排面練習小幫手｜惠心分享</title>
+<style>
+*{box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans TC","Microsoft JhengHei",sans-serif}
+body{margin:0;min-height:100dvh;background:linear-gradient(135deg,#0077b6,#00a0e9 55%,#009845);display:flex;justify-content:center;padding:10px}
+.app{width:100%;max-width:880px;background:#f5f9fc;border-radius:18px;box-shadow:0 12px 32px rgba(0,0,0,.22);padding:14px;border-top:8px solid var(--fest,#009845)}
+.fest-banner{text-align:center;font-size:20px;font-weight:800;padding:8px;border-radius:12px;background:var(--fest-bg,#e8f6ee);color:var(--fest-ink,#00693c);margin-bottom:10px}
+h1{margin:2px 0;font-size:30px;text-align:center;color:#004d73}
+.sub{text-align:center;font-size:18px;color:#33691e;font-weight:700;margin-bottom:12px}
+.nav{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.nav a,.tab{font-size:20px;font-weight:800;text-align:center;padding:14px 8px;border-radius:14px;text-decoration:none;border:3px solid #00a0e9;background:#fff;color:#0077b6;cursor:pointer;min-height:56px}
+.nav a.active,.tab.active{background:#00a0e9;color:#fff}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
+.tab{font-size:17px;padding:12px 4px;border-color:#009845;color:#00693c}
+.tab.active{background:#009845}
+@media(max-width:560px){.tabs{grid-template-columns:1fr 1fr}h1{font-size:25px}}
+.panel{display:none}.panel.on{display:block}
+.how{font-size:19px;line-height:1.6;background:#fff;border:2px solid #cfe8f5;border-radius:14px;padding:12px 14px;margin-bottom:12px}
+.msg{min-height:34px;font-size:19px;font-weight:700;color:#00693c;text-align:center;margin:10px 0}
+.shelf{background:linear-gradient(#eef6fb,#d9ecf7);border:3px solid #8ec9e8;border-radius:16px;padding:12px;margin-bottom:12px}
+.shelf-label{font-size:17px;font-weight:800;color:#0077b6;text-align:center;margin:6px 0}
+.row{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+@media(max-width:560px){.row{grid-template-columns:repeat(2,1fr)}}
+.slot{min-height:118px;border:3px dashed #90a4ae;border-radius:14px;background:rgba(255,255,255,.75);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:8px;text-align:center;font-size:17px;font-weight:700;color:#546e7a}
+.slot.filled{border-style:solid;border-color:#009845;background:#e8f6ee;color:#1b4332}
+.slot.front-zone{border-color:#009845;background:#f1fbf4}
+.card{background:#fff;border:3px solid #00a0e9;border-radius:14px;padding:10px 6px;text-align:center;cursor:pointer;font-size:18px;font-weight:800;color:#004d73;min-height:104px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;user-select:none;-webkit-tap-highlight-color:transparent}
+.card .emo{font-size:42px;line-height:1}
+.card.selected{outline:5px solid #ffb300;background:#fff8e1}
+.card.done{border-color:#009845;background:#e8f6ee;opacity:.85;cursor:default}
+.card.back{transform:scale(.86);opacity:.75}
+.label-side{transform:rotate(-90deg);display:inline-block;background:#ffe082;border-radius:6px;padding:1px 8px;font-size:14px}
+.label-front{background:#c8e6c9;border-radius:6px;padding:1px 8px;font-size:14px}
+.pool{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+@media(max-width:560px){.pool{grid-template-columns:repeat(2,1fr)}}
+.btn{font-size:19px;font-weight:800;padding:14px 22px;border:none;border-radius:14px;background:#009845;color:#fff;cursor:pointer;min-height:56px}
+.btn.secondary{background:#0077b6}
+.btnrow{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:10px}
+.date-card{position:relative}
+.date-card .yr{font-size:16px;color:#546e7a}
+.date-card .md{font-size:30px}
+.badge{position:absolute;top:6px;right:6px;background:#c62828;color:#fff;font-size:14px;padding:2px 8px;border-radius:999px}
+.soon{border-color:#c62828!important}.far{border-color:#009845!important}
+.person{text-align:center;font-size:17px;font-weight:700;color:#0077b6;margin-top:6px}
+.overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);align-items:center;justify-content:center;z-index:50;padding:16px}
+.overlay.show{display:flex}
+.celeb{background:#fff;border-radius:20px;padding:28px;text-align:center;max-width:420px;width:100%}
+.celeb .big{font-size:56px}.celeb h2{font-size:27px;color:#00693c;margin:8px 0}.celeb p{font-size:19px;line-height:1.6}
+.step-tag{display:inline-block;background:#ffb300;color:#4e342e;font-weight:800;border-radius:999px;padding:3px 14px;font-size:16px;margin-bottom:8px}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="fest-banner" id="fest-banner">🏪 練習小幫手</div>
+  <h1>🛒 排面練習小幫手</h1>
+  <div class="sub">惠心分享，陪你一起慢慢練</div>
+  <nav class="nav">
+    <a href="./index.html">🧾 收銀練習</a>
+    <a href="./shelf.html" class="active">🛒 排面練習</a>
+  </nav>
+  <div class="tabs" role="tablist">
+    <button class="tab active" data-p="pull">1 拉排面</button>
+    <button class="tab" data-p="restock">2 補貨</button>
+    <button class="tab" data-p="expiry">3 到期日</button>
+    <button class="tab" data-p="combo">4 綜合一排</button>
+  </div>
+
+  <section class="panel on" id="panel-pull">
+    <div class="how">把商品<b>拉到貨架前面</b>，標籤朝外、排整齊。點一下商品，或用拖的都可以。標籤歪掉的，拉到前面後再點一下把它轉正。</div>
+    <div class="shelf"><div class="shelf-label">⬆ 貨架後面（商品縮在後面）</div><div class="row" id="pull-back"></div>
+    <div class="shelf-label">⬇ 貨架前面（拉到這裡，客人看得到）</div><div class="row" id="pull-front"></div>
+    <div class="person">🧑‍🤝‍🧑 我們站在這裡，把商品向前拉</div></div>
+    <div class="msg" id="pull-msg"></div>
+    <div class="btnrow"><button class="btn secondary" onclick="initPull()">🔄 換一排再練</button></div>
+  </section>
+
+  <section class="panel" id="panel-restock">
+    <div class="how">貨架有空格，選<b>對的商品</b>補進去：飲料放飲料區、餅乾放餅乾區、泡麵放泡麵區、鮮食放鮮食區。先點商品，再點空格；也可以用拖的。</div>
+    <div class="shelf"><div class="shelf-label">貨架空格</div><div class="row" id="restock-slots"></div></div>
+    <div class="shelf-label">要補的商品（點一個）</div><div class="pool" id="restock-pool"></div>
+    <div class="msg" id="restock-msg"></div>
+    <div class="btnrow"><button class="btn secondary" onclick="initRestock()">🔄 換一排再練</button></div>
+  </section>
+
+  <section class="panel" id="panel-expiry">
+    <div class="how">同一種商品，<b>快到期的放最前面先賣</b>，日期遠的放後面。照順序點：先點最快到期的。<br>記住三步驟：<b>先比年 → 再比月 → 再比日</b>。跨年的日期有「明年」標籤，明年的一定比今年晚喔。</div>
+    <div class="shelf"><div class="shelf-label">⬆ 貨架最後面（日期遠，後賣）</div><div id="expiry-slots"></div>
+    <div class="shelf-label">⬇ 貨架最前面（快到期，先賣）</div>
+    <div class="person">🧑‍🤝‍🧑 我們站在這裡，快到期的放靠近我們</div></div>
+    <div class="shelf-label">🥛 鮮奶到期日（照順序點）</div><div class="pool" id="expiry-pool" style="grid-template-columns:repeat(auto-fit,minmax(120px,1fr))"></div>
+    <div class="msg" id="expiry-msg"></div>
+    <div class="btnrow"><button class="btn" onclick="expiryHint()">💡 教我比日期</button><button class="btn secondary" onclick="initExpiry()">🔄 換一題再練</button></div>
+  </section>
+
+  <section class="panel" id="panel-combo">
+    <div class="how">像現場一樣做完一整排，照順序一步一步來，做完一步下一步才會亮起來。</div>
+    <div id="combo-body"></div>
+    <div class="msg" id="combo-msg"></div>
+    <div class="btnrow"><button class="btn secondary" onclick="initCombo()">🔄 重新做一排</button></div>
+  </section>
+</div>
+
+<div class="overlay" id="overlay"><div class="celeb">
+  <div class="big" id="celeb-emo">🎉</div><h2 id="celeb-title">做得很好！</h2>
+  <p id="celeb-text">這一排排得很整齊。</p>
+  <button class="btn" onclick="document.getElementById('overlay').classList.remove('show')">好，繼續練</button>
+</div></div>
+
+<script>
+/* Festival themes: decoration on banner/border/celebration only; practice area stays clean.
+   Lunar festival dates below are 2027 approximations (除夕 2027-02-05, 端午 2027-06-09, 中秋 2027-09-15);
+   windows are generous so the theme shows around the festival. */
+const FESTIVALS=[
+ {name:'耶誕',emo:'🎄🎅',color:'#c62828',bg:'#fdecea',ink:'#8e1414',test:d=>(d.getMonth()===11&&d.getDate()>=18)||(d.getMonth()===0&&d.getDate()===1&&false)},
+ {name:'跨年',emo:'🎆✨',color:'#6a1b9a',bg:'#f3e5f5',ink:'#4a148c',test:d=>(d.getMonth()===11&&d.getDate()>=29)||(d.getMonth()===0&&d.getDate()<=2)},
+ {name:'農曆新年',emo:'🧧🏮',color:'#d84315',bg:'#fff3e0',ink:'#bf360c',test:d=>{const t=d.getTime();return t>=new Date(d.getFullYear(),0,28)&&t<=new Date(d.getFullYear(),1,20)&&d.getFullYear()===2027}},
+ {name:'端午',emo:'🐲🍙',color:'#2e7d32',bg:'#e8f5e9',ink:'#1b5e20',test:d=>d.getFullYear()===2027&&d.getMonth()===5&&d.getDate()>=2&&d.getDate()<=16},
+ {name:'中秋',emo:'🌕🥮',color:'#ef6c00',bg:'#fff8e1',ink:'#e65100',test:d=>d.getFullYear()===2027&&d.getMonth()===8&&d.getDate()>=8&&d.getDate()<=22},
+ {name:'萬聖節',emo:'🎃👻',color:'#4527a0',bg:'#ede7f6',ink:'#311b92',test:d=>d.getMonth()===9&&d.getDate()>=24},
+];
+function applyFestival(){
+  const now=new Date();
+  // Christmas window wins Dec 18-28, cross-year Dec 29-Jan 2 (checked in order below)
+  let f=null;
+  if((now.getMonth()===11&&now.getDate()>=29)||(now.getMonth()===0&&now.getDate()<=2)) f=FESTIVALS[1];
+  else f=FESTIVALS.find(x=>x.test(now))||null;
+  const banner=document.getElementById('fest-banner');
+  if(f){document.documentElement.style.setProperty('--fest',f.color);
+    document.documentElement.style.setProperty('--fest-bg',f.bg);
+    document.documentElement.style.setProperty('--fest-ink',f.ink);
+    banner.textContent=f.emo+' '+f.name+'快樂！惠心分享的練習小幫手 '+f.emo;
+    window.__festEmo=f.emo;}
+  else{banner.textContent='🏪 練習小幫手，惠心分享';window.__festEmo='🎉';}
+}
+applyFestival();
+function celebrate(title,text){document.getElementById('celeb-emo').textContent=window.__festEmo||'🎉';
+  document.getElementById('celeb-title').textContent=title;
+  document.getElementById('celeb-text').textContent=text;
+  document.getElementById('overlay').classList.add('show');}
+const shuffle=a=>a.map(x=>[Math.random(),x]).sort((p,q)=>p[0]-q[0]).map(x=>x[1]);
+const $=id=>document.getElementById(id);
+
+document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{
+  document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));t.classList.add('active');
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('on'));
+  $('panel-'+t.dataset.p).classList.add('on');});
+
+/* ---------- 1 拉排面 ---------- */
+const PULL_PRODUCTS=[['🥤','汽水'],['🍪','餅乾'],['🍜','泡麵'],['🥛','鮮奶'],['🧃','果汁'],['🍫','巧克力'],['🍙','飯糰'],['☕','咖啡']];
+let pullState=[];
+function initPull(){
+  const items=shuffle(PULL_PRODUCTS).slice(0,4);
+  pullState=items.map(([emo,name],i)=>({emo,name,front:false,facing:Math.random()<0.5}));
+  if(pullState.every(p=>p.facing))pullState[0].facing=false;
+  $('pull-msg').textContent='點商品，把它拉到前面。';
+  renderPull();
+}
+function renderPull(){
+  const back=$('pull-back'),front=$('pull-front');back.innerHTML='';front.innerHTML='';
+  pullState.forEach((p,i)=>{
+    const slotB=document.createElement('div');slotB.className='slot';
+    const slotF=document.createElement('div');slotF.className='slot front-zone';
+    const card=document.createElement('div');card.className='card'+(p.front?'':' back');
+    card.draggable=!p.front;
+    card.innerHTML=`<span class="emo">${p.emo}</span><span>${p.name}</span>`+
+      (p.front?(p.facing?'<span class="label-front">標籤朝外 ✓</span>':'<span class="label-side">標籤</span><span style="font-size:14px">點我轉正</span>'):'<span style="font-size:14px">點我拉到前面</span>');
+    card.onclick=()=>pullTap(i);
+    card.ondragstart=e=>e.dataTransfer.setData('text/plain',String(i));
+    slotF.ondragover=e=>e.preventDefault();
+    slotF.ondrop=e=>{e.preventDefault();const j=+e.dataTransfer.getData('text/plain');if(j===i)pullTap(i);};
+    if(p.front){slotF.classList.add('filled');slotF.appendChild(card);slotB.textContent='（空）';}
+    else{slotB.appendChild(card);slotF.textContent='拉到這裡';}
+    back.appendChild(slotB);front.appendChild(slotF);
+  });
+  if(pullState.every(p=>p.front&&p.facing)){$('pull-msg').textContent='全部拉到前面、標籤朝外，排得很整齊！';
+    celebrate('排面完成！','商品都拉到前面、標籤朝外，客人一眼就看得到。你做得很好！');}
+}
+function pullTap(i){const p=pullState[i];
+  if(!p.front){p.front=true;$('pull-msg').textContent=p.facing?p.name+'拉到前面了，很好！':p.name+'拉到前面了，標籤歪歪的，再點一下把它轉正。';}
+  else if(!p.facing){p.facing=true;$('pull-msg').textContent='標籤轉正了，這樣就整齊了！';}
+  renderPull();}
+
+/* ---------- 2 補貨 ---------- */
+const CATS=[['飲料','🥤',[['🥤','汽水'],['🧃','果汁'],['☕','咖啡'],['🍵','綠茶']]],
+ ['餅乾','🍪',[['🍪','餅乾'],['🍫','巧克力'],['🍬','糖果'],['🥨','脆餅']]],
+ ['泡麵','🍜',[['🍜','泡麵'],['🍝','乾麵'],['🍲','湯麵'],['🥣','粥品']]],
+ ['鮮食','🍙',[['🍙','飯糰'],['🥪','三明治'],['🍱','便當'],['🥛','鮮奶']]]];
+let restockSlots=[],restockPool=[],selectedPool=null;
+function initRestock(){
+  restockSlots=CATS.map(([cat,emo])=>({cat,emo,filled:null}));
+  restockPool=shuffle(CATS.map(([cat,,items])=>{const it=items[Math.floor(Math.random()*items.length)];return{cat,emo:it[0],name:it[1],used:false};}));
+  selectedPool=null;$('restock-msg').textContent='先點一個商品，再點要放的空格。';renderRestock();
+}
+function renderRestock(){
+  const s=$('restock-slots');s.innerHTML='';
+  restockSlots.forEach((slot,i)=>{const d=document.createElement('div');d.className='slot'+(slot.filled?' filled':'');
+    d.innerHTML=slot.filled?`<span style="font-size:42px">${slot.filled.emo}</span><span>${slot.filled.name}</span><span>${slot.cat}區 ✓</span>`
+      :`<span style="font-size:34px">${slot.emo}</span><span>${slot.cat}區</span><span style="font-size:14px">空格，補這裡</span>`;
+    d.onclick=()=>placeRestock(i);
+    d.ondragover=e=>e.preventDefault();
+    d.ondrop=e=>{e.preventDefault();selectedPool=+e.dataTransfer.getData('text/plain');placeRestock(i);};
+    s.appendChild(d);});
+  const p=$('restock-pool');p.innerHTML='';
+  restockPool.forEach((item,i)=>{const c=document.createElement('div');
+    c.className='card'+(item.used?' done':'')+(selectedPool===i?' selected':'');
+    c.draggable=!item.used;
+    c.innerHTML=`<span class="emo">${item.emo}</span><span>${item.name}</span>`+(item.used?'<span>補好了 ✓</span>':'');
+    c.onclick=()=>{if(item.used)return;selectedPool=i;$('restock-msg').textContent='選了「'+item.name+'」，再點要放的空格。';renderRestock();};
+    c.ondragstart=e=>e.dataTransfer.setData('text/plain',String(i));
+    p.appendChild(c);});
+  if(restockSlots.every(x=>x.filled)){$('restock-msg').textContent='全部補對了，貨架滿滿的！';
+    celebrate('補貨完成！','每一格都補對商品，分類很清楚。你做得很好！');}
+}
+function placeRestock(i){
+  if(selectedPool===null||selectedPool===undefined||isNaN(selectedPool)){$('restock-msg').textContent='先點下面的商品，再點空格喔。';return;}
+  const item=restockPool[selectedPool],slot=restockSlots[i];
+  if(slot.filled){$('restock-msg').textContent='這一格已經有商品了，換一個空格試試。';return;}
+  if(item.cat!==slot.cat){$('restock-msg').textContent='「'+item.name+'」是'+item.cat+'，要去'+item.cat+'區喔。再試一次，慢慢來。';return;}
+  slot.filled=item;item.used=true;selectedPool=null;
+  $('restock-msg').textContent=item.name+'補進'+slot.cat+'區了，很好！';renderRestock();
+}
+
+/* ---------- 3 到期日排序 ---------- */
+let expiryCards=[],expiryNext=0;
+function fmtDate(d){return{year:d.getFullYear(),md:(d.getMonth()+1)+'/'+d.getDate(),ts:d.getTime()};}
+function initExpiry(){
+  const today=new Date();today.setHours(0,0,0,0);
+  // Cross-year training: anchor near year-end so 明年 dates appear (e.g. 2026/12/28 vs 2027/01/05).
+  const anchor=new Date(today.getFullYear(),11,24);
+  const offsets=shuffle([2,4,7,12,20]).slice(0,5);
+  const dates=offsets.map(o=>{const d=new Date(anchor);d.setDate(anchor.getDate()+o);return fmtDate(d);});
+  expiryCards=shuffle(dates);expiryNext=0;
+  $('expiry-msg').textContent='先點最快到期的那一張。先比年，再比月，再比日。';
+  renderExpiry();
+}
+function sortedExpiry(){return[...expiryCards].sort((a,b)=>a.ts-b.ts);}
+function renderExpiry(){
+  const sorted=sortedExpiry();const thisYear=new Date().getFullYear();
+  const slots=$('expiry-slots');slots.innerHTML='';
+  // depth slots back->front: last placed (far) at top
+  for(let pos=sorted.length-1;pos>=0;pos--){
+    const d=document.createElement('div');d.className='slot';d.style.minHeight='64px';d.style.marginBottom='8px';
+    if(pos<expiryNext){const c=sorted[pos];d.classList.add('filled');
+      d.innerHTML=`<span>${pos===0?'最前面（先賣）':pos===sorted.length-1?'最後面（後賣）':'第 '+(pos+1)+' 個'}：${c.year} 年 ${c.md}</span>`;}
+    else d.innerHTML=`<span>${pos===0?'最前面（先賣）':pos===sorted.length-1?'最後面（後賣）':'第 '+(pos+1)+' 個'}：還沒放</span>`;
+    slots.appendChild(d);
+  }
+  const pool=$('expiry-pool');pool.innerHTML='';
+  expiryCards.forEach(c=>{
+    const placed=sorted.slice(0,expiryNext).some(x=>x.ts===c.ts);
+    const rank=sorted.findIndex(x=>x.ts===c.ts);
+    const card=document.createElement('div');
+    card.className='card date-card '+(rank===0?'soon':rank===sorted.length-1?'far':'')+(placed?' done':'');
+    card.innerHTML=(c.year>thisYear?'<span class="badge">明年</span>':'')+
+      `<span class="emo">🥛</span><span class="yr">${c.year} 年</span><span class="md">${c.md}</span>`+
+      (placed?'<span>放好了 ✓</span>':'<span style="font-size:14px">到期日</span>');
+    card.onclick=()=>expiryTap(c);
+    pool.appendChild(card);
+  });
+  if(expiryNext>=sorted.length){$('expiry-msg').textContent='全部排對了，快到期的在最前面！';
+    celebrate('到期日排好了！','快到期的放前面先賣，跨年也分得很清楚。你做得很好！');}
+}
+function expiryTap(c){
+  const sorted=sortedExpiry();const want=sorted[expiryNext];
+  if(sorted.slice(0,expiryNext).some(x=>x.ts===c.ts))return;
+  if(c.ts===want.ts){expiryNext++;
+    $('expiry-msg').textContent=expiryNext<sorted.length?'對了！'+c.year+' 年 '+c.md+' 放好了。下一張找第二快到期的。':'';
+    renderExpiry();return;}
+  // gentle step hint, no score, no wrong count
+  let hint;
+  if(c.year!==want.year)hint='先比年：'+want.year+' 年和 '+c.year+' 年，哪一年先到？小的年份先到期喔。';
+  else if(c.md.split('/')[0]!==want.md.split('/')[0])hint='年份一樣，再比月：'+want.md.split('/')[0]+' 月和 '+c.md.split('/')[0]+' 月，哪個月先到？';
+  else hint='年和月都一樣，再比日：哪一天比較早，就是先到期。';
+  $('expiry-msg').textContent='慢慢來，我們一起比。'+hint;
+}
+function expiryHint(){
+  const sorted=sortedExpiry();if(expiryNext>=sorted.length)return;
+  const want=sorted[expiryNext];
+  $('expiry-msg').textContent='教我比：先看年，年份小的先到期；年一樣看月，月小的先；月一樣看日，日小的先。現在要找的是 '+want.year+' 年的日期喔。';
+}
+
+/* ---------- 4 綜合一排 ---------- */
+let comboStep=0;
+function initCombo(){comboStep=0;renderCombo();}
+function renderCombo(){
+  const body=$('combo-body');
+  const steps=[
+    {tag:'第 1 步：拉排面',html:'<div class="how">把汽水和餅乾拉到前面（點一下）。</div><div class="pool" id="combo-pull"></div>'},
+    {tag:'第 2 步：補貨',html:'<div class="how">泡麵區空了，選泡麵補進去。</div><div class="pool" id="combo-restock"></div>'},
+    {tag:'第 3 步：到期日',html:'<div class="how">鮮奶快到期的放前面。先點最快到期的。</div><div class="pool" id="combo-expiry"></div>'},
+  ];
+  body.innerHTML=steps.map((s,i)=>`<div style="opacity:${i===comboStep?1:0.45};margin-bottom:16px"><span class="step-tag">${s.tag}${i<comboStep?' ✓ 完成':''}</span>${i===comboStep?s.html:''}</div>`).join('');
+  if(comboStep===0){
+    let left=2;const pool=$('combo-pull');
+    [['🥤','汽水'],['🍪','餅乾']].forEach(([emo,name])=>{
+      const c=document.createElement('div');c.className='card';
+      c.innerHTML=`<span class="emo">${emo}</span><span>${name}</span><span style="font-size:14px">點我拉到前面</span>`;
+      c.onclick=()=>{if(c.classList.contains('done'))return;c.classList.add('done');c.innerHTML=`<span class="emo">${emo}</span><span>${name}</span><span>在前面了 ✓</span>`;
+        if(--left===0){comboStep=1;$('combo-msg').textContent='拉排面完成，下一步補貨。';setTimeout(renderCombo,600);}};
+      pool.appendChild(c);});
+  }else if(comboStep===1){
+    const pool=$('combo-restock');
+    shuffle([['🍜','泡麵',true],['🥤','汽水',false],['🍪','餅乾',false]]).forEach(([emo,name,ok])=>{
+      const c=document.createElement('div');c.className='card';
+      c.innerHTML=`<span class="emo">${emo}</span><span>${name}</span>`;
+      c.onclick=()=>{if(ok){comboStep=2;$('combo-msg').textContent='補對了！最後一步看到期日。';renderCombo();}
+        else $('combo-msg').textContent='「'+name+'」不是泡麵喔，泡麵區要放泡麵。再試一次。';};
+      pool.appendChild(c);});
+  }else if(comboStep===2){
+    const today=new Date();const anchor=new Date(today.getFullYear(),11,24);
+    const dates=[3,9,16].map(o=>{const d=new Date(anchor);d.setDate(anchor.getDate()+o);return fmtDate(d);});
+    const sorted=[...dates].sort((a,b)=>a.ts-b.ts);let next=0;
+    const pool=$('combo-expiry');const thisYear=today.getFullYear();
+    shuffle(dates).forEach(c=>{
+      const card=document.createElement('div');card.className='card date-card';
+      card.innerHTML=(c.year>thisYear?'<span class="badge">明年</span>':'')+`<span class="emo">🥛</span><span class="yr">${c.year} 年</span><span class="md">${c.md}</span>`;
+      card.onclick=()=>{if(card.classList.contains('done'))return;
+        if(c.ts===sorted[next].ts){card.classList.add('done');next++;
+          if(next===sorted.length){comboStep=3;$('combo-msg').textContent='一整排做完了！';
+            celebrate('綜合一排完成！','拉排面、補貨、到期日都做對了，像現場一樣整齊。你做得很好！');renderCombo();}
+          else $('combo-msg').textContent='對了，下一張找第二快到期的。';}
+        else $('combo-msg').textContent='慢慢比：先比年，再比月，再比日。快到期的先點。';};
+      pool.appendChild(card);});
+  }else{
+    body.innerHTML='<div class="how" style="text-align:center;font-size:22px">🎉 這一排全部做完了，排得很整齊！</div>';
+  }
+}
+initPull();initRestock();initExpiry();initCombo();
+</script>
+</body>
+</html>

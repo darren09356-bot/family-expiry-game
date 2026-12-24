@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.23.0/umd/index.min.js"></script>
-    <title>惠心的全家收銀防呆練習 v4.4</title>
+    <title>收銀練習小幫手｜惠心分享 v4.5</title>
     <style>
         * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
 
@@ -898,6 +898,12 @@
             .drawer-slot { min-height:96px; } .bill-graphic{height:56px} .coin-slot{min-height:82px}
             .change-amt b{font-size:20px} .change-actions button{padding:10px 2px;font-size:14px}
         }
+
+        .fest-banner{text-align:center;font-size:17px;font-weight:800;padding:7px;border-radius:10px;background:#fdecea;color:#8e1414;margin-bottom:6px}
+        .practice-nav{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px}
+        .practice-nav a{font-size:18px;font-weight:800;text-align:center;padding:11px 6px;border-radius:12px;text-decoration:none;border:3px solid #00a0e9;background:#fff;color:#0077b6;min-height:50px}
+        .practice-nav a.active{background:#00a0e9;color:#fff}
+        .share-sub{text-align:center;font-size:16px;color:#33691e;font-weight:700;margin-bottom:4px}
     </style>
 </head>
 <body>
@@ -1039,8 +1045,11 @@
 
 <div class="app-card">
     <div class="header">
+        <div class="fest-banner" id="fest-banner">🏪 練習小幫手</div>
+        <div class="share-sub">惠心分享，陪你一起慢慢練</div>
+        <nav class="practice-nav"><a href="./index.html" class="active">🧾 收銀練習</a><a href="./shelf.html">🛒 排面練習</a></nav>
         <div class="top-bar">
-            <div class="title">🏪 惠心的全家收銀防呆 v4.4</div>
+            <div class="title">🏪 收銀練習小幫手</div>
             <div class="mode-group">
                 <button class="mode-btn active" id="btn-gentle" onclick="setMode('gentle')">溫和模式</button>
                 <button class="mode-btn" id="btn-challenge" onclick="setMode('challenge')">挑戰模式</button>
@@ -2766,5 +2775,19 @@
     nextRound();
 </script>
 
+
+<script>
+(function(){var now=new Date(),m=now.getMonth(),d=now.getDate(),y=now.getFullYear(),f=null;
+var F=[['跨年','🎆✨','#f3e5f5','#4a148c',(m===11&&d>=29)||(m===0&&d<=2)],
+['耶誕','🎄🎅','#fdecea','#8e1414',m===11&&d>=18],
+['農曆新年','🧧🏮','#fff3e0','#bf360c',y===2027&&((m===0&&d>=28)||(m===1&&d<=20))],
+['端午','🐲🍙','#e8f5e9','#1b5e20',y===2027&&m===5&&d>=2&&d<=16],
+['中秋','🌕🥮','#fff8e1','#e65100',y===2027&&m===8&&d>=8&&d<=22],
+['萬聖節','🎃👻','#ede7f6','#311b92',m===9&&d>=24]];
+for(var i=0;i<F.length;i++){if(F[i][4]){f=F[i];break;}}
+var b=document.getElementById('fest-banner');if(!b)return;
+if(f){b.textContent=f[1]+' '+f[0]+'快樂！惠心分享的練習小幫手 '+f[1];b.style.background=f[2];b.style.color=f[3];}
+else{b.textContent='🏪 練習小幫手，惠心分享';}})();
+</script>
 </body>
 </html>
