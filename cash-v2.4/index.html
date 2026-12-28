@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.23.0/umd/index.min.js"></script>
-    <title>收銀練習小幫手 v4.7</title>
+    <title>收銀練習小幫手 v4.8</title>
     <style>
         * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
 
@@ -1071,7 +1071,7 @@
 <div class="app-card">
     <div class="header">
         <div class="top-bar">
-            <div class="title">🏪 收銀練習小幫手 v4.7</div>
+            <div class="title">🏪 收銀練習小幫手 v4.8</div>
             <div class="mode-group">
                 <button class="mode-btn active" id="btn-gentle" onclick="setMode('gentle')">溫和模式</button>
                 <button class="mode-btn" id="btn-challenge" onclick="setMode('challenge')">挑戰模式</button>
@@ -1160,7 +1160,7 @@
                 </button>
                 <button class="step-btn" id="btn-step-2" onclick="pressStep(2)">
                     <span class="step-num">步驟 2</span>
-                    <span>🧾 過點鈔機輸入實收</span>
+                    <span>🧾 數錢，輸入實收</span>
                 </button>
                 <button class="step-btn" id="btn-step-3" onclick="pressStep(3)">
                     <span class="step-num">步驟 3</span>
@@ -1429,7 +1429,6 @@
         toneAt(2093,0.45,{type:'sine',volume:0.2,delay:0.7});
         toneAt(2637,0.5,{type:'sine',volume:0.14,delay:0.82});
         playReceiptPrintSound();
-        if (navigator.vibrate) { try { navigator.vibrate([60,40,60,40,120]); } catch (_) {} }
     }
 
     // 呼叫姊姊：直接用 HTMLAudioElement 在點擊事件裡同步 play()，
@@ -1711,14 +1710,14 @@
         const needFor50 = due % 50;
         let extraCoins = 0;
         const r2=Math.random();
-        if(needFor50>0 && needFor50<=19 && Math.random()<0.35){ extraCoins=needFor50; }
-        else if(ones>0 && Math.random()<0.25){ extraCoins=ones; }
+        if(needFor50>0 && needFor50<=19 && Math.random()<0.48){ extraCoins=needFor50; } // 湊整就湊到找50，不湊成一堆10元；出現比例不變
+        else if(needFor50>19 && ones>0 && Math.random()<0.20){ extraCoins=ones; }
         const coinChips = extraCoins > 0 ? splitIntoCoins(extraCoins) : [];
         return { totalPaid: baseBill + extraCoins, chips: [{type:'bill',denom:baseBill,count:1}, ...coinChips] };
     }
 
 
-    const STEP_NAMES = ['', '步驟 1：清點商品件數', '步驟 2：過點鈔機輸入實收', '步驟 3：開抽屜分類放錢', '步驟 4：看螢幕應找金額', '步驟 5：拿找零核對點清', '步驟 6：交給客人'];
+    const STEP_NAMES = ['', '步驟 1：清點商品件數', '步驟 2：數錢，輸入實收', '步驟 3：開抽屜分類放錢', '步驟 4：看螢幕應找金額', '步驟 5：拿找零核對點清', '步驟 6：交給客人'];
 
     function updateStepUI() {
         for (let s = 1; s <= 6; s++) {
@@ -1737,7 +1736,7 @@
         const guide = document.getElementById('step-guide');
         if (!guide) return;
         if (currentStep === 0) guide.innerText = `👇 逐件點商品：已點 ${countedItems.size} / 共 ${basketItems.length} 件`;
-        else if (currentStep === 1) guide.innerText = (needsMachineCheck() && !machineConfirmed) ? '👇 有 $1000！先點下面「點鈔機」確認' : '👇 很好！接著按「步驟 2 過點鈔機」';
+        else if (currentStep === 1) guide.innerText = (needsMachineCheck() && !machineConfirmed) ? '👇 有 $1000！先點下面「點鈔機」確認' : '👇 很好！接著按「步驟 2 數錢，輸入實收」';
         else if (currentStep === 2 && !paidConfirmed) guide.innerText = '👇 輸入客人給的錢，再按「確認實收」';
         else if (currentStep === 2) guide.innerText = '👇 很好！接著按「步驟 3 開抽屜分類放錢」';
         else if (currentStep === 3) guide.innerText = '👇 很好！接著按「步驟 4 看螢幕應找金額」';
@@ -2385,7 +2384,7 @@
     function openKeypad() {
         if (currentStep < 2) {
             playErrorSound();
-            registerStepWrong(currentStep < 1 ? '沒關係，慢慢來。先清點商品件數喔！' : '很好！先按「步驟 2：過點鈔機」再輸入實收喔！');
+            registerStepWrong(currentStep < 1 ? '沒關係，慢慢來。先清點商品件數喔！' : '很好！先按「步驟 2：數錢，輸入實收」喔！');
             return;
         }
         if (needsMachineCheck() && !machineConfirmed) {
