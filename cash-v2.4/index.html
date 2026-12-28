@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.23.0/umd/index.min.js"></script>
-    <title>收銀練習小幫手 v4.6</title>
+    <title>收銀練習小幫手 v4.7</title>
     <style>
         * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
 
@@ -925,6 +925,10 @@
             .queue-lane { min-height: 24px; }
             .feedback-box { min-height: 18px; }
         }
+
+        .need-machine { outline:3px solid #ff9800; animation:machinePulse 1s infinite alternate; cursor:pointer; }
+        @keyframes machinePulse { from{box-shadow:0 0 0 0 rgba(255,152,0,.2);} to{box-shadow:0 0 0 8px rgba(255,152,0,.45);} }
+        #card-machine { cursor:pointer; }
 </style>
 </head>
 <body>
@@ -1067,7 +1071,7 @@
 <div class="app-card">
     <div class="header">
         <div class="top-bar">
-            <div class="title">🏪 收銀練習小幫手 v4.6</div>
+            <div class="title">🏪 收銀練習小幫手 v4.7</div>
             <div class="mode-group">
                 <button class="mode-btn active" id="btn-gentle" onclick="setMode('gentle')">溫和模式</button>
                 <button class="mode-btn" id="btn-challenge" onclick="setMode('challenge')">挑戰模式</button>
@@ -1136,7 +1140,7 @@
             </div>
 
             <div class="counter-visual">
-                <div class="visual-card" id="card-machine">
+                <div class="visual-card" id="card-machine" onclick="tapMachine()">
                     <div class="visual-icon">🧾</div>
                     <div id="machine-text">鈔票還沒過點鈔機</div>
                 </div>
@@ -1419,9 +1423,13 @@
 
     // 交易完成：印收據＋POS 成功雙音，不再是遊戲勝利音樂
     function playTransactionCompleteSound() {
+        // v4.7 答對慶祝音：上揚音階＋亮亮收尾，嗨一點
+        const notes=[523,659,784,1047,1319,1568];
+        notes.forEach((f,i)=>toneAt(f,0.22,{type:'triangle',volume:0.22,delay:i*0.11}));
+        toneAt(2093,0.45,{type:'sine',volume:0.2,delay:0.7});
+        toneAt(2637,0.5,{type:'sine',volume:0.14,delay:0.82});
         playReceiptPrintSound();
-        toneAt(1318, 0.1, { type: 'sine', volume: 0.16, delay: 0.55 });
-        toneAt(1760, 0.16, { type: 'sine', volume: 0.16, delay: 0.67 });
+        if (navigator.vibrate) { try { navigator.vibrate([60,40,60,40,120]); } catch (_) {} }
     }
 
     // 呼叫姊姊：直接用 HTMLAudioElement 在點擊事件裡同步 play()，
@@ -1530,7 +1538,8 @@
     let changeTaken = []; // v4.2 第5步自己從抽屜拿的找零
     let changeWrongAttempts = 0; // v4.2 連錯兩次才給圖案提示
     let changeHintPieces = [];
-    let missingDenom = 0; // v4.6 缺鈔題：500 或 50 缺，0=不缺
+    let missingDenom = 0;
+    let machineConfirmed = false; // v4.7 有1000必須點點鈔機確認 // v4.6 缺鈔題：500 或 50 缺，0=不缺
     let changeHintChecked = new Set();
     let placeIndex = 0; // v4.3 第3步目前要放第幾張/顆
     let placeWrongAttempts = 0; // v4.3 同一張連錯兩次，正確格發亮
@@ -1716,9 +1725,10 @@
             const btn = document.getElementById(`btn-step-${s}`);
             if (!btn) continue;
             let cls = 'step-btn';
-            const isCurrent = (currentStep === 0 && s === 1) ||
+            let isCurrent = (currentStep === 0 && s === 1) ||
                 (currentStep >= 1 && currentStep < 6 && s === currentStep + 1) ||
                 (currentStep === 2 && !paidConfirmed && s === 2);
+            if (s === 2 && currentStep === 1 && needsMachineCheck() && !machineConfirmed) isCurrent = false;
             const isDone = s < currentStep || (s === currentStep && !(s === 2 && !paidConfirmed)) || currentStep >= 6;
             if (isDone && !isCurrent) cls += ' completed';
             if (isCurrent) cls += ' next-hint';
@@ -1727,7 +1737,7 @@
         const guide = document.getElementById('step-guide');
         if (!guide) return;
         if (currentStep === 0) guide.innerText = `👇 逐件點商品：已點 ${countedItems.size} / 共 ${basketItems.length} 件`;
-        else if (currentStep === 1) guide.innerText = '👇 很好！接著按「步驟 2 過點鈔機」';
+        else if (currentStep === 1) guide.innerText = (needsMachineCheck() && !machineConfirmed) ? '👇 有 $1000！先點下面「點鈔機」確認' : '👇 很好！接著按「步驟 2 過點鈔機」';
         else if (currentStep === 2 && !paidConfirmed) guide.innerText = '👇 輸入客人給的錢，再按「確認實收」';
         else if (currentStep === 2) guide.innerText = '👇 很好！接著按「步驟 3 開抽屜分類放錢」';
         else if (currentStep === 3) guide.innerText = '👇 很好！接著按「步驟 4 看螢幕應找金額」';
@@ -1783,6 +1793,7 @@
 
         document.getElementById('keypad-drawer').classList.remove('open');
         document.getElementById('card-machine').className = 'visual-card';
+        machineConfirmed = false;
         document.getElementById('machine-text').innerText = '鈔票還沒過點鈔機';
         document.getElementById('card-cash').className = 'visual-card';
         document.getElementById('cash-text').innerText = '抽屜未開（NS）';
@@ -1852,6 +1863,7 @@
         document.getElementById('amt-change').innerText = '--';
         document.getElementById('keypad-drawer').classList.remove('open');
         document.getElementById('card-machine').className = 'visual-card';
+        machineConfirmed = false;
         document.getElementById('machine-text').innerText = '鈔票還沒過點鈔機';
         document.getElementById('card-cash').className = 'visual-card';
         document.getElementById('cash-text').innerText = '抽屜未開（NS）';
@@ -2356,10 +2368,30 @@
         }
     }
 
+    function needsMachineCheck() { return customerMoneyPieces.some(p => p.denom === 1000); }
+    function tapMachine() {
+        if (!needsMachineCheck()) { setFeedback('這題客人沒有給 $1000，不用過點鈔機，照原來步驟就好。', ''); return; }
+        if (currentStep < 1) { playErrorSound(); registerStepWrong('慢慢來，先清點商品件數喔！'); return; }
+        if (machineConfirmed) return;
+        machineConfirmed = true;
+        playBillCounterSound();
+        const card=document.getElementById('card-machine');
+        card.classList.remove('need-machine'); card.classList.add('done');
+        document.getElementById('machine-text').innerText = '✅ $1000 已過點鈔機確認！';
+        setFeedback('很好！$1000 過點鈔機確認了，接著按「步驟 2」輸入實收。', 'ok');
+        speakGentle('很好，過點鈔機確認了。');
+        updateStepUI();
+    }
     function openKeypad() {
         if (currentStep < 2) {
             playErrorSound();
             registerStepWrong(currentStep < 1 ? '沒關係，慢慢來。先清點商品件數喔！' : '很好！先按「步驟 2：過點鈔機」再輸入實收喔！');
+            return;
+        }
+        if (needsMachineCheck() && !machineConfirmed) {
+            playErrorSound();
+            document.getElementById('card-machine').classList.add('need-machine');
+            setFeedback('有 $1000 喔，先點「點鈔機」那張卡確認，再輸入實收。', 'warn');
             return;
         }
         playKeyClick();
@@ -2689,6 +2721,15 @@
             return;
         }
 
+        if (stepNum === 2 && needsMachineCheck() && !machineConfirmed) {
+            playErrorSound();
+            btn.classList.add('shake');
+            setTimeout(() => btn.classList.remove('shake'), 350);
+            document.getElementById('card-machine').classList.add('need-machine');
+            document.getElementById('machine-text').innerText = '👆 有 $1000，點我過點鈔機';
+            registerStepWrong('有 $1000 喔，先點下面「點鈔機」確認，步驟 2 才會亮起來。');
+            return;
+        }
         // v4.3 步驟3：先滑出錢櫃抽屜逐張逐顆分類放錢，全部放好才算完成（completePlaceDrawer 設 currentStep=3）
         if (stepNum === 3) {
             clearSisterHint();
@@ -2710,14 +2751,26 @@
         if (stepNum === 1) {
             playConfirmBeep();
             updateStepUI();
-            setFeedback(`很好！${basketItems.length} 件都清點好了，沒有漏算。`, 'ok');
+            if (needsMachineCheck() && !machineConfirmed) {
+                document.getElementById('card-machine').classList.add('need-machine');
+                document.getElementById('machine-text').innerText = '👆 有 $1000，點我過點鈔機';
+                setFeedback('清點好了！客人有給 $1000，先點下面「點鈔機」確認。', 'warn');
+            } else setFeedback(`很好！${basketItems.length} 件都清點好了，沒有漏算。`, 'ok');
         } else if (stepNum === 2) {
-            playBillCounterSound();
-            document.getElementById('card-machine').classList.add('done');
-            document.getElementById('machine-text').innerText = '✅ 已過點鈔機確認！';
-            openKeypad();
-            updateStepUI();
-            setFeedback('做得好！慢慢輸入客人給的實收金額。', 'ok');
+            if (needsMachineCheck() && !machineConfirmed) {
+                document.getElementById('card-machine').classList.add('need-machine');
+                document.getElementById('machine-text').innerText = '👆 有 $1000，點我過點鈔機';
+                updateStepUI();
+                setFeedback('客人有給 $1000 喔，先點下面「點鈔機」確認，再輸入實收。', 'warn');
+                speakGentle('有大鈔，先過點鈔機喔。');
+            } else {
+                playBillCounterSound();
+                document.getElementById('card-machine').classList.add('done');
+                document.getElementById('machine-text').innerText = '✅ 已過點鈔機確認！';
+                openKeypad();
+                updateStepUI();
+                setFeedback('做得好！慢慢輸入客人給的實收金額。', 'ok');
+            }
         } else if (stepNum === 3) {
             playCashDrawerSound();
             document.getElementById('card-cash').className = 'visual-card drawer-open';
