@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.23.0/umd/index.min.js"></script>
-    <title>收銀練習小幫手 v4.4</title>
+    <title>收銀練習小幫手 v4.6</title>
     <style>
         * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
 
@@ -210,7 +210,7 @@
             font-size: 11px;
             color: #455a64;
         }
-        .pos-items { height: 92px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+        .pos-items { height: 108px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
         .pos-item-row {
             display: flex;
             justify-content: space-between;
@@ -878,6 +878,7 @@
         .taken-piece { position:relative; background:#fff; border:2px solid #66bb6a; color:#1b5e20; border-radius:10px; padding:5px 10px; font-size:16px; font-weight:900; animation:takenPop .25s ease both; }
         .taken-piece::after { content:'✓'; position:absolute; right:-6px; top:-9px; width:19px; height:19px; border-radius:50%; background:#009845; color:#fff; font-size:13px; line-height:19px; text-align:center; }
         @keyframes takenPop { from{transform:scale(.6);opacity:0} to{transform:scale(1);opacity:1} }
+        .drawer-slot:disabled { opacity:.35; filter:grayscale(1); cursor:not-allowed; }
         .change-msg { min-height:28px; text-align:center; font-size:15px; font-weight:900; color:#e65100; line-height:1.45; }
         .change-hint { display:none; background:#fff8e1; border:2px solid #ffca28; border-radius:12px; padding:9px; }
         .change-hint.show { display:block; }
@@ -898,7 +899,33 @@
             .drawer-slot { min-height:96px; } .bill-graphic{height:56px} .coin-slot{min-height:82px}
             .change-amt b{font-size:20px} .change-actions button{padding:10px 2px;font-size:14px}
         }
-    </style>
+    
+        /* v4.6 手機一頁式修正：清單3件完整、金額不被切、標題不溢出 */
+        @media (max-width: 767px) {
+            .title { font-size: 13px; }
+            .mode-btn { font-size: 10px; padding: 2px 5px; }
+            .pos-items { height: 78px; flex: none; }
+            .queue-lane { min-height: 28px; }
+            .visual-card { min-height: 34px; }
+            .customer-hand { padding: 3px 7px; }
+            .amt-value { line-height: 1.1; }
+            .pos-amounts { flex: none; }
+        }
+
+        @media (max-width: 767px) {
+            .main-grid > div:first-child { flex: none !important; }
+            .pos-panel { flex: none; }
+            .title { font-size: 12px; }
+            .steps-section { flex: 1 1 auto; min-height: 0; }
+            .step-btn { min-height: 0; }
+        }
+
+        @media (max-width: 767px) {
+            .visual-card { min-height: 28px; }
+            .queue-lane { min-height: 24px; }
+            .feedback-box { min-height: 18px; }
+        }
+</style>
 </head>
 <body>
 
@@ -1040,7 +1067,7 @@
 <div class="app-card">
     <div class="header">
         <div class="top-bar">
-            <div class="title">🏪 收銀練習小幫手 v4.4</div>
+            <div class="title">🏪 收銀練習小幫手 v4.6</div>
             <div class="mode-group">
                 <button class="mode-btn active" id="btn-gentle" onclick="setMode('gentle')">溫和模式</button>
                 <button class="mode-btn" id="btn-challenge" onclick="setMode('challenge')">挑戰模式</button>
@@ -1503,6 +1530,7 @@
     let changeTaken = []; // v4.2 第5步自己從抽屜拿的找零
     let changeWrongAttempts = 0; // v4.2 連錯兩次才給圖案提示
     let changeHintPieces = [];
+    let missingDenom = 0; // v4.6 缺鈔題：500 或 50 缺，0=不缺
     let changeHintChecked = new Set();
     let placeIndex = 0; // v4.3 第3步目前要放第幾張/顆
     let placeWrongAttempts = 0; // v4.3 同一張連錯兩次，正確格發亮
@@ -1659,40 +1687,25 @@
         return result;
     }
 
-    // 貼近台灣超商真實習慣：
-    // 1. 優先模擬「客人不想留 1 元 / 5 元」，故意湊出讓找零變成整十、整五十或整百的硬幣（例：應收 68 -> 給 100 + 18 找 50）
-    // 2. 偶爾「身上只有單張紙鈔」，直接給 100 / 500 / 1000 讓惠心練直接找零硬幣
+    // v4.6 客人給錢邏輯（主人 2026-12-28 定版）
+    function splitExact(amount){
+        const r=[];let left=amount;
+        for(const d of [500,100,50,10,5,1]){const c=Math.floor(left/d);if(c>0){r.push({type:d>=100?'bill':'coin',denom:d,count:c});left-=d*c;}}
+        return r;
+    }
     function generateCustomerMoney(due) {
+        const roll=Math.random();
+        if(roll<0.20){return {totalPaid:due,chips:splitExact(due)};}
+        if(due<500 && roll<0.30){return {totalPaid:1000,chips:[{type:'bill',denom:1000,count:1}]};}
         let baseBill = due < 100 ? 100 : (due < 500 ? 500 : 1000);
-        if (baseBill === 500 && Math.random() < 0.25) baseBill = 1000;
-
-        const billChips = [{ type: 'bill', denom: baseBill, count: 1 }];
         const ones = due % 10;
-        const wantClearCoins = (mode === 'challenge' ? Math.random() < 0.65 : Math.random() < 0.35);
-
+        const needFor50 = due % 50;
         let extraCoins = 0;
-
-        if (wantClearCoins && ones > 0) {
-            // 計算「再補多少硬幣」可以讓找零變成漂亮整數（整 10 / 整 50 / 整 100）
-            const candidates = [];
-
-            // 方案 A：補個位數（消掉 1 元 / 5 元），找零變整 10
-            candidates.push(ones);
-
-            // 方案 B：補到找零變成整 50（例如 68 元 + 18 元 = 86 -> 118 - 68 = 50）
-            const needFor50 = (due % 50);
-            if (needFor50 > 0 && needFor50 <= 49) candidates.push(needFor50);
-
-            // 方案 C：若 baseBill 為 100 且應收超過 50，補到找回整 100（少見但超商常遇）
-            const tensExtra = (due % 10) + 10;
-            if (tensExtra <= 19) candidates.push(tensExtra);
-
-            extraCoins = candidates[Math.floor(Math.random() * candidates.length)];
-        }
-
+        const r2=Math.random();
+        if(needFor50>0 && needFor50<=19 && Math.random()<0.35){ extraCoins=needFor50; }
+        else if(ones>0 && Math.random()<0.25){ extraCoins=ones; }
         const coinChips = extraCoins > 0 ? splitIntoCoins(extraCoins) : [];
-        const totalPaid = baseBill + extraCoins;
-        return { totalPaid, chips: [...billChips, ...coinChips] };
+        return { totalPaid: baseBill + extraCoins, chips: [{type:'bill',denom:baseBill,count:1}, ...coinChips] };
     }
 
 
@@ -1810,6 +1823,9 @@
         expectedPaid = money.totalPaid;
         customerMoneyPieces = money.chips.flatMap(c =>
             Array.from({ length: c.count }, () => ({ type: c.type, denom: c.denom })));
+        const chg = expectedPaid - totalDue;
+        missingDenom = (chg >= 500 && Math.random() < 0.5) ? 500
+            : (chg % 100 >= 50 && Math.random() < 0.25) ? 50 : 0;
         document.getElementById('money-chips').innerHTML = money.chips
             .map(c => {
                 const icon = c.type === 'bill' ? '💵' : '🪙';
@@ -2404,7 +2420,7 @@
     function changeTakenTotal() { return changeTaken.reduce((sum, d) => sum + d, 0); }
     // 貪婪拆分應找金額（提示用）：1000/500/100/50/10/5/1
     function breakdownChange(amount) {
-        const denoms = [1000, 500, 100, 50, 10, 5, 1];
+        const denoms = [1000, 500, 100, 50, 10, 5, 1].filter(d => d !== missingDenom);
         const pieces = [];
         let rest = Math.max(0, Math.floor(amount));
         for (const d of denoms) { while (rest >= d) { pieces.push(d); rest -= d; } }
@@ -2446,6 +2462,13 @@
         document.getElementById('taken-pieces').innerHTML = changeTaken.length
             ? changeTaken.map(d => `<span class="taken-piece">${d >= 100 ? '💵' : '🪙'} $${d}</span>`).join('')
             : '<span style="font-weight:800;color:#78909c;">還沒拿，慢慢來</span>';
+        document.querySelectorAll('#cash-drawer .drawer-slot').forEach(slot => {
+            const d = Number(slot.dataset.denom);
+            const missing = d === missingDenom;
+            slot.disabled = missing;
+            const amt = slot.querySelector('.slot-amt');
+            if (amt) amt.innerText = missing ? `今天沒有 $${d}` : `$${d}`;
+        });
         return { due, taken };
     }
     function openChangeDrawer() {
@@ -2458,6 +2481,8 @@
         if (navigator.vibrate) { try { navigator.vibrate(40); } catch (_) {} }
         const msg = due === 0
             ? '不用找零喔！直接按下面「核對好了，交給客人」就好。'
+            : missingDenom
+            ? `今天抽屜沒有 $${missingDenom} 喔，想想看可以用什麼代替。應找 $${due}，慢慢拿。`
             : `慢慢拿找零，應找 $${due}。拿好再按核對喔。`;
         document.getElementById('change-msg').innerText = msg;
         speakGentle(due === 0 ? '不用找零喔，慢慢來。' : '慢慢拿找零，拿好再核對喔。');
@@ -2468,6 +2493,7 @@
         setFeedback('抽屜先關起來沒關係，準備好再按「步驟 5 拿找零核對」，慢慢來。', '');
     }
     function tapChangeDenom(denom) {
+        if (denom === missingDenom) return;
         changeTaken.push(denom);
         if (denom >= 100) playBillCounterSound(); else playCoinSound(0);
         if (navigator.vibrate) { try { navigator.vibrate(30); } catch (_) {} }
@@ -2701,7 +2727,7 @@
         } else if (stepNum === 4) {
             playConfirmBeep();
             updateStepUI();
-            setFeedback(`做對了！螢幕顯示應找 $${expectedPaid - totalDue}，慢慢從抽屜拿出來。`, 'ok');
+            setFeedback(expectedPaid-totalDue===0?'做對了！剛好付清，應找 $0，不用拿找零，直接交給客人。':`做對了！螢幕顯示應找 $${expectedPaid - totalDue}，慢慢從抽屜拿出來。`, 'ok');
         } else if (stepNum === 5) {
             playCoinSound(0);
             document.getElementById('card-cash').className = 'visual-card done';
